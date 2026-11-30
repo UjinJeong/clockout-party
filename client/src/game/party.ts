@@ -5,14 +5,15 @@ import {
 } from '@party/shared';
 import { addAntenna, addCrown, buildAnimal, type AnimalRig } from '../avatar/animal';
 import { struck, timeMood } from './timeEvents';
-import { Animator } from '../avatar/animator';
+import { Animator, LOOK } from '../avatar/animator';
 import type { NetPlayer, PartyConnection } from '../net/types';
 import type { Painting } from '../world/gallery';
 import type { World } from '../world/world';
 import { Tag } from '../ui/bubbles';
 import type { Controls } from './controls';
 import { Droplets, Sparkles } from './effects';
-import { cameraPose } from './camera';
+import { cameraPose, clampYaw, screenToMap, viewDir } from './camera';
+import { ViewDrag } from './viewDrag';
 import { canvasTexture } from '../world/textures';
 import { ARRIVAL, Elevator } from './elevator';
 import { sound } from '../audio/sound';
@@ -97,6 +98,8 @@ export interface PartyHooks {
   stage(near: boolean): void;
   /** You tapped your own name tag: change your work hours. */
   editHours(): void;
+  /** The view was turned away from the front (drag the screen), or is back: show or hide "↺ 정면". */
+  view?(rotated: boolean): void;
 }
 
 
@@ -127,6 +130,15 @@ export class Party {
   /** 0 = close behind you (동물의 숲), 1 = overview. `zoomGoal` is where the wheel/button want it. */
   private zoom = 0;
   private zoomGoal = 0;
+  /** How far the view is turned (0 = facing the back wall); `yawGoal` is where the drag wants it. See cameraPose. */
+  private yaw = 0;
+  private yawGoal = 0;
+  private drag = new ViewDrag();
+  private rotated = false;
+  /** The view's turn when your body last chose its own direction: the head follows what was turned since. */
+  private lookRef = 0;
+  private lookHeld = 0;
+  private turnTo: number | null = null;
   private pinch: { d: number; zoom: number } | null = null;
   private touches = new Map<number, { x: number; y: number }>();
   private afterPinch = false; // the fingers of a pinch lifting one by one are not taps
@@ -331,9 +343,10 @@ export class Party {
 
   private onTap = (e: PointerEvent) => {
     const wasPinch = this.touches.size > 1 || !!this.pinch || this.afterPinch;
+    const wasDrag = this.drag.up(e.pointerId); // it turned the view: not a tap
     this.onPointerEnd(e);
     if (this.touches.size === 0) this.afterPinch = false;
-    if (wasPinch) return;
+    if (wasPinch || wasDrag) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const r = this.dom.getBoundingClientRect();
     const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -362,12 +375,24 @@ export class Party {
   };
 
   // two fingers: pinch to zoom between the close view and the overview
+  // one finger (or the mouse button held down) dragged sideways: turn the view
   private onPointerDown = (e: PointerEvent) => {
-    if (e.pointerType !== 'touch') return;
+    if (e.pointerType !== 'touch') {
+      if (e.button === 0) this.drag.down(e.pointerId, e.clientX, e.clientY); // the main button only
+      return;
+    }
     this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (this.touches.size === 2) { this.pinch = { d: this.touchSpread(), zoom: this.zoomGoal }; this.controls.target = null; }
+    if (this.touches.size === 1) this.drag.down(e.pointerId, e.clientX, e.clientY);
+    if (this.touches.size === 2) { this.drag.cancel(); this.pinch = { d: this.touchSpread(), zoom: this.zoomGoal }; this.controls.target = null; }
   };
   private onPointerMove = (e: PointerEvent) => {
+    const was = this.drag.dragging;
+    const by = this.drag.move(e.pointerId, e.clientX, e.clientY, this.dom.clientWidth);
+    if (by) this.yawGoal = clampYaw(this.yawGoal + by);
+    if (this.drag.dragging && !was) {
+      // keep getting its moves (and its release) when the pointer leaves the picture
+      try { this.dom.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+    }
     if (!this.touches.has(e.pointerId)) return;
     this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.pinch && this.touches.size === 2) {
@@ -375,6 +400,7 @@ export class Party {
     }
   };
   private onPointerEnd = (e: PointerEvent) => {
+    this.drag.up(e.pointerId); // (a cancelled drag ends here; a lifted one was already asked in onTap)
     this.touches.delete(e.pointerId);
     if (this.pinch) this.afterPinch = true;
     if (this.touches.size < 2) this.pinch = null;
@@ -386,10 +412,12 @@ export class Party {
 
   /** Switch between the close view and the overview (the HUD's view button). */
   toggleView() { this.zoomGoal = this.zoomGoal < 0.5 ? 1 : 0; return this.zoomGoal; }
+  /** Turn the view back to the front (the HUD's "↺ 정면" button). */
+  resetView() { this.yawGoal = 0; }
 
   private snapCamera() {
     const aspect = this.dom.clientWidth / Math.max(1, this.dom.clientHeight);
-    const pose = cameraPose(this.camTarget, this.zoom, aspect, this.lift);
+    const pose = cameraPose(this.camTarget, this.zoom, aspect, this.lift, this.yaw);
     if (Math.abs(this.camera.fov - pose.fov) > 0.05) { this.camera.fov = pose.fov; this.camera.updateProjectionMatrix(); }
     this.camera.position.copy(pose.position);
     this.camera.lookAt(pose.lookAt);
@@ -425,7 +453,8 @@ export class Party {
       const dancing = !seat && !moving && !g.arrive && onDanceFloor({ x: g.pos.x, z: g.pos.y }, this.world.map);
       if (dancing && g.net.dozing) g.net = { ...g.net, dozing: false };
       g.anim.update(dt, { moving, energy: g.net.energy, pose: seat ? seat.pose : 'stand', dozing: g.net.dozing, baseY, mood: g.net.mood, dance: dancing ? sound.beats() : undefined,
-        camYaw: Math.atan2(this.camera.position.x - w.x, this.camera.position.z - w.z) });
+        camYaw: Math.atan2(this.camera.position.x - w.x, this.camera.position.z - w.z),
+        look: id === this.conn.selfId && !g.arrive && !g.leave ? this.yaw - this.lookRef : undefined });
       this.dozeFx(g, dt);
       if (g.dive) this.diveFx(g, dt);
       this.chargeFx(g, id === this.conn.selfId);
@@ -440,8 +469,14 @@ export class Party {
       const edge = 3.5 + this.zoom * 1;
       const b = this.world.map.bounds;
       const wme = toWorld(this.world.map, { x: me.pos.x, z: me.pos.y });
-      const tx = Math.min(b.x1 - edge, Math.max(b.x0 + edge, wme.x));
-      const tz = wme.z * (1 - this.zoom) + Math.max(-1.5, Math.min(1.5, wme.z * 0.5)) * this.zoom;
+      // (that framing is made for the front view; turned toward a side wall the camera simply stays on you)
+      this.yaw += (this.yawGoal - this.yaw) * (1 - Math.exp(-dt * 10));
+      if (Math.abs(this.yawGoal - this.yaw) < 1e-4) this.yaw = this.yawGoal;
+      const turned = Math.abs(this.yawGoal) > 0.05;
+      if (turned !== this.rotated) { this.rotated = turned; this.hooks.view?.(turned); }
+      const front = Math.max(0, Math.cos(this.yaw));
+      const tx = wme.x + (Math.min(b.x1 - edge, Math.max(b.x0 + edge, wme.x)) - wme.x) * front;
+      const tz = wme.z + (wme.z * (1 - this.zoom) + Math.max(-1.5, Math.min(1.5, wme.z * 0.5)) * this.zoom - wme.z) * front;
       const k = 1 - Math.exp(-dt * 5);
       this.camTarget.x += (tx - this.camTarget.x) * k;
       this.camTarget.z += (tz - this.camTarget.z) * k;
@@ -479,7 +514,7 @@ export class Party {
   }
 
   private moveSelf(me: Guest, dt: number) {
-    let { x: dx, z: dz } = this.controls.direction();
+    let { x: dx, z: dz } = screenToMap(this.controls.direction(), this.yaw); // keys and joystick: "up" is into the picture
     if (me.leave || me.gone) { this.controls.target = null; return; }
     if (me.dive?.from && me.dive.to) {
       // through the air: the board decides where you go
@@ -531,6 +566,16 @@ export class Party {
       me.pos.set(next.x, next.z);
       me.dir = turn(me.dir, Math.atan2(dx, dz), dt * 12);
     }
+    // The view turned while you stand: your head follows (Animator.followView). Held past what the
+    // neck reaches, you turn round to face it, which the others see too (dir is sent as always).
+    if (moving || me.arrive) { this.lookRef = this.yaw; this.lookHeld = 0; this.turnTo = null; }
+    else if (!seated && Math.abs(this.yaw - this.lookRef) > LOOK.turnBeyond) {
+      if ((this.lookHeld += dt) >= LOOK.turnAfter) { this.turnTo = me.dir + (this.yaw - this.lookRef); this.lookRef = this.yaw; this.lookHeld = 0; }
+    } else this.lookHeld = 0;
+    if (this.turnTo !== null) {
+      me.dir = turn(me.dir, this.turnTo, dt * 6);
+      if (Math.abs(Math.sin((this.turnTo - me.dir) / 2)) < 0.01) this.turnTo = null;
+    }
     this.makeRoom(me, dt, moving ? { x: dx, z: dz } : null);
     me.net.x = me.pos.x; me.net.z = me.pos.y; me.net.dir = me.dir; me.net.moving = moving;
 
@@ -539,7 +584,8 @@ export class Party {
     this.sendT -= dt;
     if (seated) this.lastSent = { x: me.pos.x, z: me.pos.y, dir: me.dir, moving: false };
     const changed = !seated && (moving !== this.lastSent.moving
-      || Math.abs(me.pos.x - this.lastSent.x) > 0.01 || Math.abs(me.pos.y - this.lastSent.z) > 0.01);
+      || Math.abs(me.pos.x - this.lastSent.x) > 0.01 || Math.abs(me.pos.y - this.lastSent.z) > 0.01
+      || Math.abs(Math.sin((me.dir - this.lastSent.dir) / 2)) > 0.03); // turned on the spot to face the view
     if (changed && this.sendT <= 0) {
       this.sendT = 1 / MOVE_HZ;
       this.conn.move(me.pos.x, me.pos.y, me.dir, moving);
@@ -789,7 +835,7 @@ export class Party {
 
   /** Your own steps (one per stride of the walk cycle), on wood, deck or in the water; and a snore when you doze. */
   private footsteps(g: Guest, moving: boolean, dt: number) {
-    sound.setListener(g.pos.x, g.pos.y);
+    sound.setListener(g.pos.x, g.pos.y, this.yaw);
     sound.dozing(g.net.dozing);
     if (!moving) { this.stepT = 0.2; return; }
     this.stepT += dt;

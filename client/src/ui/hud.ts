@@ -88,6 +88,9 @@ export function createHud(conn: PartyConnection, controls: Controls) {
   };
   viewBtn.textContent = '멀리 보기';
   on(viewBtn, 'click', toggleView);
+  // the view turned by dragging the screen: a way back to the front, shown only while it is turned
+  const frontBtn = $('front-btn');
+  on(frontBtn, 'click', () => { party?.resetView(); sound.play('tick'); });
   on(window, 'keydown', e => { if ((e.code === 'KeyV' || e.key === 'v' || e.key === 'V') && !isTyping(e) && !living.isOpen()) toggleView(); });
 
   // ---- chat ----
@@ -405,6 +408,7 @@ export function createHud(conn: PartyConnection, controls: Controls) {
     clinked: (name: string) => toast(`🥂 ${name}님과 짠! 충전 +3`, 2600),
     company: () => toast('💞 나란히 앉으면 충전이 더 빨라요', 3200),
     editHours: () => openHours(),
+    view: (rotated: boolean) => { $('front-btn').hidden = !rotated; },
     stage: (near: boolean) => { fwChip.hidden = !near; if (near) showFw(); },
     guests: (list: { id: string; name: string; battery: Battery; mood: Mood | ''; near: boolean; self: boolean; muted: boolean; bot?: boolean; away?: boolean; host?: boolean }[]) => {
       const near = list.filter(g => g.near).length;

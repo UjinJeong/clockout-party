@@ -155,3 +155,16 @@ describe('the 🔊 button', () => {
     expect((s as any).music).toBeNull();
   });
 });
+
+describe('left and right follow the view when it is turned', async () => {
+  const { spatial } = await import('../src/audio/sound');
+  it('not turned: as before', () => {
+    expect(spatial(3, -2, 14, 0)).toEqual(spatial(3, -2, 14));
+  });
+  it('turned a quarter to the left wall: the back wall is now on your right, the front on your left', () => {
+    expect(spatial(0, -3, 14, Math.PI / 2).pan).toBeGreaterThan(0.2);
+    expect(spatial(0, 3, 14, Math.PI / 2).pan).toBeLessThan(-0.2);
+    expect(spatial(-3, 0, 14, Math.PI / 2).pan).toBeCloseTo(0);     // straight ahead
+    expect(spatial(0, -3, 14, Math.PI / 2).gain).toBe(spatial(0, -3, 14).gain);
+  });
+});

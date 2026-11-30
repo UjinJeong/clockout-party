@@ -18,11 +18,21 @@ export interface BodyState {
   dance?: number;
   /** Which way the camera is from here (world yaw). With it, a guest with their back to you glances round when their face changes. */
   camYaw?: number;
+  /**
+   * Your own animal only: how far the view has been turned from the way the body faces (radians,
+   * same sign as `dir`). The head follows it, then the shoulders; leave out for everyone else.
+   */
+  look?: number;
 }
 
 /** A glance over the shoulder: how far the face has to be turned away before it's worth it, and how far the neck and shoulders go. */
 export const GLANCE = { away: 1.25, head: 1.45, body: 0.95, short: 0.35, zone: 0.8 } as const;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/**
+ * Following the turned view: how far the neck and the shoulders go, and when the whole body
+ * turns round instead (past `turnBeyond` for `turnAfter` seconds; the party does that part).
+ */
+export const LOOK = { head: 0.9, body: 0.4, turnBeyond: 1.0, turnAfter: 0.6, walking: 0.35 } as const;
 
 /** Emotes anyone can send, plus a few moves the party plays by itself. */
 export type Gesture = Emote | 'sigh' | 'hooray' | 'dive' | 'squirt';
@@ -44,7 +54,8 @@ export class Animator {
   private glanceT = 0;         // seconds of "show them my face" left
   private glance = 0;          // 0..1 blend into the over-the-shoulder look
   private glanceAmt = 1;       // how much of the full turn this glance uses
-  private glanceSide = 1;      // which shoulder (kept for the whole glance, so it never flips)
+  private glanceSide = 1;
+  private look = 0;            // how far the head has followed the turned view so far      // which shoulder (kept for the whole glance, so it never flips)
   private lastMood: Mood | '' | undefined;
   /** Where the name tag and speech bubbles hang from: the body's real height (stairs, a seat, a dive's arc),
    *  without the little hops and dance bounces, so the bubbles don't shake while the body jumps about. */
@@ -120,9 +131,23 @@ export class Animator {
     r.face.update(dt, face, open);
 
     if (this.groove > 0.01 && b.dance !== undefined) this.dance(b.dance, this.groove);
+    this.followView(dt, b);
     this.lookRound(dt, b);
     this.gesture(dt);
     this.keepUpright();
+  }
+
+  /** The view was turned: look that way too. The head first, the shoulders for what the neck can't reach. */
+  private followView(dt: number, b: BodyState) {
+    const r = this.rig;
+    const calm = b.pose === 'lie' || b.dozing;
+    const want = b.look === undefined || calm ? 0 : wrap(b.look) * (b.moving ? LOOK.walking : 1);
+    this.look += (want - this.look) * (1 - Math.exp(-dt * 8));
+    if (Math.abs(this.look) < 1e-4) { this.look = b.look === undefined ? 0 : this.look; if (!this.look) return; }
+    const side = Math.sign(this.look), a = Math.abs(this.look);
+    const head = Math.min(LOOK.head, a), body = Math.min(LOOK.body, (a - head) * 0.8);
+    r.head.rotation.y += side * head;
+    r.bodyPivot.rotation.y += side * body;
   }
 
   /**

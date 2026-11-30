@@ -27,13 +27,15 @@ export const FAR_SOUND = 60;
 
 /**
  * How loud, and how far left/right, a sound `dx`/`dz` metres away from you is.
- * The camera always looks down −z, so +x is to your right on screen.
+ * Not turned, the camera looks down −z, so +x is to your right on screen; `yaw` is how far
+ * the view has been turned (see cameraPose), which turns left and right with it.
  */
-export function spatial(dx: number, dz: number, far = HEAR_FAR): { gain: number; pan: number } {
+export function spatial(dx: number, dz: number, far = HEAR_FAR, yaw = 0): { gain: number; pan: number } {
   const d = Math.hypot(dx, dz);
   const near = 2;
   const gain = d <= near ? 1 : Math.max(0, 1 - (d - near) / (far - near)) ** 1.6;
-  const pan = Math.max(-1, Math.min(1, dx / 6)) * 0.7;
+  const right = yaw ? dx * Math.cos(yaw) - dz * Math.sin(yaw) : dx;   // metres to your right on screen
+  const pan = Math.max(-1, Math.min(1, right / 6)) * 0.7;
   return { gain, pan };
 }
 
@@ -59,7 +61,7 @@ export class Sound {
   private sfxBus!: GainNode;
   private music: Music | null = null;
   private want: { theme: Theme; hour: () => number } | null = null;
-  private listener = { x: 0, z: 0 };
+  private listener = { x: 0, z: 0, yaw: 0 };
   private voices = 0;
   private snoring = 0;
   private duckUntil = 0;
@@ -124,7 +126,7 @@ export class Sound {
   }
 
   /** Where you are, for distance and left/right. */
-  setListener(x: number, z: number) { this.listener.x = x; this.listener.z = z; }
+  setListener(x: number, z: number, yaw = 0) { this.listener.x = x; this.listener.z = z; this.listener.yaw = yaw; }
 
   /** Play an effect. Returns false if it was skipped (muted, too far, too busy). */
   play(name: SfxName, o: PlayOpts = {}): boolean {
@@ -135,7 +137,7 @@ export class Sound {
     if (c.state !== 'running') { if (document.hidden) return false; void c.resume().catch(() => {}); }
     let vol = o.volume ?? 1, pan = 0;
     if (o.at) {
-      const s = spatial(o.at.x - this.listener.x, o.at.z - this.listener.z, o.range);
+      const s = spatial(o.at.x - this.listener.x, o.at.z - this.listener.z, o.range, this.listener.yaw);
       vol *= s.gain; pan = s.pan;
     }
     if (vol < 0.02) return false;
