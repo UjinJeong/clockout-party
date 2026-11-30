@@ -150,7 +150,7 @@ export class Party {
   ) {
     // hearing range: a faint gilt ring on the floor around you
     const ringGeo = new THREE.RingGeometry(NEAR_RADIUS - 0.04, NEAR_RADIUS, 64);
-    this.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xe0bd7a, transparent: true, opacity: 0.28, depthWrite: false }));
+    this.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xe0bd7a, transparent: true, opacity: 0.16, depthWrite: false }));
     this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = 0.015; this.ring.renderOrder = 3;
     scene.add(this.ring);
     this.targetMark = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 24),
