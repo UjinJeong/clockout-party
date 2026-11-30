@@ -12,6 +12,10 @@
 | **관리 페이지: 현황** | **관리 페이지: 전시장 고치기** |
 | ![관리 페이지 현황](docs/screenshots/admin-stats.jpg) | ![관리 페이지 전시장](docs/screenshots/admin-gallery.jpg) |
 
+**시점 돌려 보기** — 화면을 끌면 옆벽 그림이 정면으로 (전시장에서 정면 / 왼쪽 / 오른쪽, 위는 PC·아래는 휴대폰)
+
+![시점 돌려 보기](docs/screenshots/camera-rotate.jpg)
+
 ## 실행하기
 
 Node.js 22 이상이 필요해요.
