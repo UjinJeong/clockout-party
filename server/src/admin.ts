@@ -126,7 +126,7 @@ export function mountAdmin(app: Application) {
     try { res.set('Cache-Control', 'no-store').json({ ...(await store().load()), options: HALL_OPTIONS }); }
     catch (e) { res.status(502).json({ error: (e as Error).message || '전시장 정보를 불러오지 못했어요.' }); }
   });
-  app.put('/admin/api/gallery', requireAdmin, express.json({ limit: '16mb' }), async (req, res) => {
+  app.put('/admin/api/gallery', requireAdmin, express.json({ limit: '24mb' }), async (req, res) => {
     const b = (req.body ?? {}) as { gallery?: unknown; pictures?: unknown; version?: unknown; summary?: unknown };
     const r = await store().save(b.gallery, b.pictures, b.version, typeof b.summary === 'string' ? b.summary : '');
     if (r.ok) res.json(r); else res.status(r.status).json({ error: r.error });

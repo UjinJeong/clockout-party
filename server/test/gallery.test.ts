@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { createGalleryStore, GALLERY_JSON } from '../src/galleryStore';
+import { createGalleryStore, GALLERY_JSON, MAX_ORIGINAL, MAX_PICTURE } from '../src/galleryStore';
 
 const today = JSON.parse(readFileSync(new URL('../../shared/src/gallery.json', import.meta.url), 'utf8'));
 const items0 = today.items;
@@ -51,6 +51,24 @@ describe('saving the gallery to GitHub', () => {
     expect(JSON.parse(gh.files.get(GALLERY_JSON)!.toString()).items[0].title).toBe('바뀐 제목');
     expect(gh.files.has('client/public/gallery/17-new.jpg')).toBe(true);
     expect(gh.calls.filter(c => c === 'POST /git/commits')).toHaveLength(1);
+  });
+  it('keeps the uploaded photo byte for byte as the original (bigger than the shrunk copies may be, webp too)', async () => {
+    const gh = fakeGitHub();
+    const store = createGalleryStore({ token: 'good-token', repo: 'me/party', fetch: gh.fetch });
+    const now = await store.load();
+    const items = structuredClone(now.gallery.items);
+    Object.assign(items[0], { image: 'gallery/17-new.jpg', wall: 'gallery/17-new-wall.jpg', thumb: 'gallery/17-new-t.jpg', orig: 'gallery/17-new-orig.webp' });
+    const photo = Buffer.concat([Buffer.from('RIFF....WEBPVP8 '), Buffer.alloc(5 * 1024 * 1024, 7)]);   // 5MB: over the 3MB of a shrunk copy
+    const small = ['gallery/17-new.jpg', 'gallery/17-new-wall.jpg', 'gallery/17-new-t.jpg'].map(path => ({ path, data: JPEG }));
+    const r = await store.save({ halls: now.gallery.halls, items }, [...small, { path: 'gallery/17-new-orig.webp', data: photo.toString('base64') }], now.version);
+    expect(r.ok).toBe(true);
+    expect(gh.files.get('client/public/gallery/17-new-orig.webp')!.equals(photo)).toBe(true);
+    expect(JSON.parse(gh.files.get(GALLERY_JSON)!.toString()).items[0].orig).toBe('gallery/17-new-orig.webp');
+    // the shrunk copies keep their own limit, and an original has one too
+    const big = { path: 'gallery/17-new.jpg', data: Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(MAX_PICTURE)]).toString('base64') };
+    expect(await store.save({ halls: now.gallery.halls, items }, [big], undefined)).toMatchObject({ ok: false, status: 400 });
+    const huge = { path: 'gallery/17-new-orig.webp', data: Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(MAX_ORIGINAL)]).toString('base64') };
+    expect(await store.save({ halls: now.gallery.halls, items }, [huge], undefined)).toMatchObject({ ok: false, status: 400 });
   });
   it('refuses to overwrite a newer version', async () => {
     const gh = fakeGitHub();

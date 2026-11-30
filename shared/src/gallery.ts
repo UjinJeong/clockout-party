@@ -59,6 +59,8 @@ export interface GalleryItem {
   answers: string[];
   /** A replacement picture (paths under the site, e.g. gallery/17-k3j2.jpg). Without it, the original. */
   image?: string; wall?: string; thumb?: string;
+  /** The photo exactly as it was uploaded (not resized, not re-saved): what "🖼️ 원본" shows. Only with `image`. */
+  orig?: string;
   /**
    * Motion made for a replaced picture by the manager page's auto analysis: a motion map
    * (R flow, G sway, B shimmer), a depth map, and how strong each effect is. `fx: {}` = keep it still.
@@ -162,6 +164,10 @@ export function checkGallery(input: unknown): { ok: true; gallery: Gallery } | {
     if (it.image && (!it.wall || !it.thumb)) return { ok: false, error: `「${title}」: 새 그림의 작은 사본이 빠졌어요. 다시 올려 주세요.` };
     // auto motion only ever belongs to a replaced picture: an original keeps its hand-made one
     if (it.image) {
+      if (o.orig !== undefined && o.orig !== null && o.orig !== '') {
+        if (!isGalleryPath(o.orig)) return { ok: false, error: `「${title}」: 원본 사진 경로가 잘못됐어요.` };
+        it.orig = o.orig as string;
+      }
       for (const k of ['mask', 'depth'] as const) {
         if (o[k] === undefined || o[k] === null || o[k] === '') continue;
         if (!isGalleryPath(o[k])) return { ok: false, error: `「${title}」: 움직임 파일 경로가 잘못됐어요.` };

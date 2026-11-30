@@ -15,6 +15,8 @@ export const GALLERY_JSON = 'shared/src/gallery.json';
 export const PICTURE_DIR = 'client/public/';
 /** Biggest picture accepted from the manager page (already resized in the browser). */
 export const MAX_PICTURE = 3 * 1024 * 1024;
+/** Biggest original photo kept as it is (not resized, not re-saved). */
+export const MAX_ORIGINAL = 12 * 1024 * 1024;
 
 export interface PictureUpload { path: string; data: string }
 export interface Loaded { gallery: Gallery; version: string; canSave: boolean; source: 'github' | 'disk'; repo: string; branch: string }
@@ -81,14 +83,19 @@ export function createGalleryStore(o: StoreOptions = {}) {
       if (!token) return { ok: false, status: 503, error: 'GitHub 토큰이 설정되지 않아서 저장할 수 없어요. (Render의 GITHUB_TOKEN)' };
       const checked = checkGallery(raw);
       if (!checked.ok) return { ok: false, status: 400, error: checked.error };
-      const used = new Set(checked.gallery.items.flatMap(it => [it.image, it.wall, it.thumb, it.mask, it.depth]).filter(Boolean) as string[]);
+      const originals = new Set(checked.gallery.items.map(it => it.orig).filter(Boolean) as string[]);
+      const used = new Set(checked.gallery.items.flatMap(it => [it.image, it.wall, it.thumb, it.mask, it.depth, it.orig]).filter(Boolean) as string[]);
       const files: { path: string; bytes: Buffer }[] = [];
       for (const p of Array.isArray(pictures) ? pictures : []) {
         const { path, data } = (p ?? {}) as PictureUpload;
         if (!isGalleryPath(path) || typeof data !== 'string' || !used.has(path)) return { ok: false, status: 400, error: '올린 그림 파일이 잘못됐어요. 다시 올려 주세요.' };
         const bytes = Buffer.from(data, 'base64');
         const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8, png = bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
-        if (!(jpeg || png) || bytes.length > MAX_PICTURE) return { ok: false, status: 400, error: '그림은 3MB 이하의 JPG나 PNG만 올릴 수 있어요.' };
+        if (originals.has(path)) {
+          // the original photo: kept exactly as uploaded, so its own (bigger) limit and webp too
+          const webp = bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP';
+          if (!(jpeg || png || webp) || bytes.length > MAX_ORIGINAL) return { ok: false, status: 400, error: '원본 사진은 12MB 이하의 JPG, PNG, WEBP만 올릴 수 있어요.' };
+        } else if (!(jpeg || png) || bytes.length > MAX_PICTURE) return { ok: false, status: 400, error: '그림은 3MB 이하의 JPG나 PNG만 올릴 수 있어요.' };
         files.push({ path, bytes });
       }
       try {

@@ -9,6 +9,7 @@ import { VIEWER_HTML } from './markup';
 import './viewer.css';
 import { QUESTIONS, playAnswer } from './docent';
 import { ANSWERS } from './answers';
+import { originalOf } from './original';
 import { GALLERY } from '@party/shared';
 import { forTouch, touchFirst } from './touchWords';
 import { artMotion, setArtMotion } from '../ui/artMotion';
@@ -116,7 +117,7 @@ const FLAT_DEPTH='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQ
 const pad2=n=>String(n).padStart(2,'0');
 const ART=GALLERY.items.filter(g=>!g.hidden).map(g=>{const hand=HAND.find(h=>h.i===g.i);
   if(g.image||!hand)return {i:g.i,room:g.room,title:g.title,w:g.w,h:g.h,desc:g.desc,how:g.how||(g.fx&&!Object.keys(g.fx).length?'그림을 천천히 들여다보세요.':'그림을 천천히 들여다보세요. 빛이 은은하게 스쳐 가요.'),hint:g.hint||'천천히 보기',
-    kind:'plain',img:g.image,thumb:g.thumb||g.image,mask:g.fx&&g.mask||FLAT_MASK,depth:g.fx&&g.depth||FLAT_DEPTH,doc:g.doc,
+    kind:'plain',img:g.image,orig:g.orig,thumb:g.thumb||g.image,mask:g.fx&&g.mask||FLAT_MASK,depth:g.fx&&g.depth||FLAT_DEPTH,doc:g.doc,
     // auto motion from the manager page (fx: {} = keep it still); pictures from before it: a gentle shimmer
     fx:g.fx?D(g.fx):D({shimmer:.12}),drift:g.drift};
   return {...hand,title:g.title,desc:g.desc,how:g.how||hand.how,hint:g.hint||hand.hint,doc:g.doc};});
@@ -616,7 +617,8 @@ S.still=artMotion()==='still';
 function applyMotion(){
   viewer.classList.toggle('still',S.still);
   for(const b of document.querySelectorAll('#motion-seg button'))b.setAttribute('aria-checked',String((b.dataset.m==='still')===S.still));
-  if(S.art)frame.style.background=(S.still||!glOK)?`center/cover url(${S.art.img})`:'';
+  // 원본 = the untouched picture (a.img can be the layered copy with parts taken out for the moving version)
+  if(S.art)frame.style.background=S.still?`center/cover url(${originalOf({i:S.art.i,img:S.art.img,orig:S.art.orig,replaced:S.art.kind==='plain'})})`:!glOK?`center/cover url(${S.art.img})`:'';
   const how=$('v-how').closest('.sect');if(how)how.hidden=S.still;$('v-ctl').hidden=S.still;
 }
 $('motion-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const st=b.dataset.m==='still';if(st===S.still)return;S.still=st;setArtMotion(st?'still':'live');applyMotion();});

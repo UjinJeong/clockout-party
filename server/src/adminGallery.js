@@ -149,7 +149,7 @@
       + '<label class="btnlike">그림 바꾸기<input type="file" accept="image/jpeg,image/png,image/webp" data-file="' + it.i + '" hidden></label>'
       + (it.image && isOriginal ? '<button class="mini" data-restore="' + it.i + '">원래 그림으로</button>' : '')
       + (!isOriginal ? '<button class="mini danger-lite" data-remove="' + it.i + '">이 그림 지우기</button>' : '')
-      + '<small>' + it.w + ' × ' + it.h + ' px</small>'
+      + '<small>' + it.w + ' × ' + it.h + ' px' + (it.orig ? ' · 원본 사진 그대로 보관' : '') + '</small>'
       + '</div>'
       + '<div class="gfields">'
       + f('title', '제목', 0, 40)
@@ -200,11 +200,24 @@
       return { full: out(1800, 0.88), wall: out(640, 0.85), thumb: out(560, 0.82) };
     } finally { URL.revokeObjectURL(url); }
   }
+  // ---- the original: the chosen file itself, byte for byte (what "🖼️ 원본" shows) ----
+  const ORIG_MAX = 12 * 1024 * 1024;
+  const ORIG_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  async function untouched(file) {
+    const ext = ORIG_EXT[file.type];
+    if (!ext) throw new Error('JPG, PNG, WEBP 사진만 올릴 수 있어요.');
+    if (file.size > ORIG_MAX) throw new Error('원본 사진이 너무 커요 (' + (file.size / 1048576).toFixed(1) + 'MB). 12MB 이하로 올려 주세요.');
+    const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('사진 파일을 읽을 수 없어요.')); r.readAsDataURL(file); });
+    return { ext, data: url.slice(url.indexOf(',') + 1), url };
+  }
   async function putPicture(it, file) {
+    const o = await untouched(file);
     const s = await shrink(file);
     const tag = Math.random().toString(36).slice(2, 8);
     const name = 'gallery/' + it.i + '-' + tag;
     pics.set(name + '.jpg', s.full); pics.set(name + '-wall.jpg', s.wall); pics.set(name + '-t.jpg', s.thumb);
+    pics.set(name + '-orig.' + o.ext, o);
+    it.orig = name + '-orig.' + o.ext;
     // the original's hand-made motion (and its "해 보기") does not fit a new picture
     if (!it.image && base.some(b => b.i === it.i)) { it.how = ''; it.hint = ''; }
     Object.assign(it, { image: name + '.jpg', wall: name + '-wall.jpg', thumb: name + '-t.jpg', w: s.full.w, h: s.full.h });
@@ -376,7 +389,7 @@
       it.hidden = !it.hidden;
     } else if (d.auto) { makeMotion(byId(d.auto)); return; }
     else if (d.forTool) { const m = motion.get(+d.forTool); if (d.tool) m.tool = d.tool; if (d.size) m.size = d.size; }
-    else if (d.restore) { const it = byId(d.restore), was = base.find(x => x.i === it.i); delete it.image; delete it.wall; delete it.thumb; delete it.mask; delete it.depth; delete it.fx; delete it.prompt; delete it.drift; motion.delete(it.i); if (was && !was.image) Object.assign(it, { w: was.w, h: was.h, how: was.how, hint: was.hint }); }
+    else if (d.restore) { const it = byId(d.restore), was = base.find(x => x.i === it.i); delete it.image; delete it.orig; delete it.wall; delete it.thumb; delete it.mask; delete it.depth; delete it.fx; delete it.prompt; delete it.drift; motion.delete(it.i); if (was && !was.image) Object.assign(it, { w: was.w, h: was.h, how: was.how, hint: was.hint }); }
     else if (d.remove) {
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = '정말 지울까요?'; return; }
       items = items.filter(x => x.i !== +d.remove); open = null;
@@ -470,8 +483,10 @@
     if (bad) { $('gmsg').textContent = '이름이 빈 관이 있어요.'; $('gmsg').className = 'bad'; return; }
     const titles = hallChanges().concat(items.filter(it => { const b = base.find(x => x.i === it.i); return !b || JSON.stringify(b) !== JSON.stringify(it); }).map(it => it.title));
     if (busyMotion()) { $('gmsg').textContent = '그림을 읽는 중이에요. 끝나면 저장해 주세요.'; $('gmsg').className = 'bad'; return; }
-    const used = new Set(items.flatMap(it => [it.image, it.wall, it.thumb, it.mask, it.depth]).filter(Boolean));
+    const used = new Set(items.flatMap(it => [it.image, it.orig, it.wall, it.thumb, it.mask, it.depth]).filter(Boolean));
     const pictures = [...pics.entries()].filter(([p]) => used.has(p)).map(([path, v]) => ({ path, data: v.data }));
+    // originals go up as they are, so several big photos at once can be more than one save carries
+    if (pictures.reduce((n, p) => n + p.data.length, 0) > 22e6) { $('gmsg').textContent = '새로 올린 사진이 한 번에 저장하기엔 너무 커요. 한두 점씩 나눠서 저장해 주세요.'; $('gmsg').className = 'bad'; return; }
     busy = true; bar(); $('gmsg').textContent = '저장하는 중…'; $('gmsg').className = '';
     try {
       const r = await fetch('/admin/api/gallery', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gallery: { halls, items }, pictures, version, summary: titles.join(', ') }) });

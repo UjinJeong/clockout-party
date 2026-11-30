@@ -132,6 +132,15 @@ describe('the gallery list (manager page)', () => {
     const g = GALLERY as Gallery;
     expect(shownIn(g, 'pond')).toBe(g.items.filter(x => x.room === 'pond' && !x.hidden).length);
   });
+  it('a replaced picture can keep the photo exactly as it was uploaded (its original)', () => {
+    const pic = { image: 'gallery/17-abc.jpg', wall: 'gallery/17-abc-wall.jpg', thumb: 'gallery/17-abc-t.jpg' };
+    const kept = withItems([{ ...items[0], ...pic, orig: 'gallery/17-abc-orig.png' }, ...items.slice(1)]);
+    expect(kept.ok && kept.gallery.items[0].orig).toBe('gallery/17-abc-orig.png');
+    expect(withItems([{ ...items[0], ...pic, orig: '../secret.png' }, ...items.slice(1)])).toMatchObject({ ok: false });
+    // an original only belongs to a replaced picture
+    const stray = withItems([{ ...items[0], orig: 'gallery/17-abc-orig.png' }, ...items.slice(1)]);
+    expect(stray.ok && stray.gallery.items[0].orig).toBeUndefined();
+  });
   it('a replaced picture must come with its smaller copies', () => {
     expect(withItems([{ ...items[0], image: 'gallery/17-abc.jpg' }, ...items.slice(1)])).toMatchObject({ ok: false });
     expect(withItems([{ ...items[0], image: 'gallery/17-abc.jpg', wall: 'gallery/17-abc-wall.jpg', thumb: 'gallery/17-abc-t.jpg' }, ...items.slice(1)]).ok).toBe(true);
