@@ -12,7 +12,7 @@ import type { World } from '../world/world';
 import { Tag } from '../ui/bubbles';
 import type { Controls } from './controls';
 import { Droplets, Sparkles } from './effects';
-import { cameraPose, clampYaw, screenToMap, viewDir } from './camera';
+import { cameraPose, clampYaw, screenToMap } from './camera';
 import { ViewDrag } from './viewDrag';
 import { canvasTexture } from '../world/textures';
 import { ARRIVAL, Elevator } from './elevator';
@@ -214,6 +214,9 @@ export class Party {
     dom.addEventListener('pointerdown', this.onPointerDown);
     dom.addEventListener('pointermove', this.onPointerMove);
     dom.addEventListener('pointercancel', this.onPointerEnd);
+    // a drag may begin on a name tag or a speech bubble (they sit over the picture): it turns the view just the same
+    tagLayer.addEventListener('pointerdown', this.onPointerDown);
+    tagLayer.addEventListener('pointermove', this.onPointerMove);
   }
 
   self() { return this.guests.get(this.conn.selfId); }
@@ -388,7 +391,7 @@ export class Party {
   private onPointerMove = (e: PointerEvent) => {
     const was = this.drag.dragging;
     const by = this.drag.move(e.pointerId, e.clientX, e.clientY, this.dom.clientWidth);
-    if (by) this.yawGoal = clampYaw(this.yawGoal + by);
+    if (by) this.yawGoal = clampYaw(this.yawGoal + by, this.world.turnMax);
     if (this.drag.dragging && !was) {
       // keep getting its moves (and its release) when the pointer leaves the picture
       try { this.dom.setPointerCapture(e.pointerId); } catch { /* already gone */ }
@@ -419,6 +422,9 @@ export class Party {
     const aspect = this.dom.clientWidth / Math.max(1, this.dom.clientHeight);
     const pose = cameraPose(this.camTarget, this.zoom, aspect, this.lift, this.yaw);
     if (Math.abs(this.camera.fov - pose.fov) > 0.05) { this.camera.fov = pose.fov; this.camera.updateProjectionMatrix(); }
+    // Turned to a side wall right by the back wall, the camera would sit against that wall (or in it):
+    // keep it a step into the room. (Never the case from the front, where it is far out in front of you.)
+    if (this.yaw) pose.position.z = Math.max(pose.position.z, this.world.map.bounds.z0 + 1.6);
     this.camera.position.copy(pose.position);
     this.camera.lookAt(pose.lookAt);
   }
@@ -486,7 +492,7 @@ export class Party {
       const lift = (this.world.lookUp?.() ?? 0) * (me.net.moving ? 0.35 : 1);
       this.lift += (lift - this.lift) * (1 - Math.exp(-dt * 1.5));
       this.snapCamera();
-      this.world.fadeOccluders(this.camera.position);
+      this.world.fadeOccluders(this.camera.position, new THREE.Vector3(wme.x, wme.y, wme.z));
       this.ring.position.set(wme.x, wme.y + 0.015, wme.z);
     }
 
@@ -1009,6 +1015,8 @@ export class Party {
     this.dom.removeEventListener('wheel', this.onWheel);
     this.dom.removeEventListener('pointerdown', this.onPointerDown);
     this.dom.removeEventListener('pointermove', this.onPointerMove);
+    this.tagLayer.removeEventListener('pointerdown', this.onPointerDown);
+    this.tagLayer.removeEventListener('pointermove', this.onPointerMove);
     this.dom.removeEventListener('pointercancel', this.onPointerEnd);
     for (const id of [...this.guests.keys()]) this.removeGuest(id);
     this.ring.removeFromParent(); this.targetMark.removeFromParent();

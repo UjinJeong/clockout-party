@@ -5,7 +5,7 @@ import { canvasTexture, textPlate } from './textures';
 import { glow } from './decor';
 import { builder, bunting, flames, planks, pottedPlant, rnd, skylineTexture, std, stringLights, tiles } from './kit';
 import type { WorldParts } from './world';
-import { doorways, wallPieces } from './walls';
+import { between, doorways, fadeBetween, wallPieces, type FadingWall } from './walls';
 
 /**
  * 🏠 The home party: a city apartment cut open like a dollhouse.
@@ -105,6 +105,9 @@ export function buildHome(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Wo
   };
   const paintSide = std('#cbbfa7', { roughness: 0.9 });
   void outerWall;
+  /** Tall walls with their own paint: with the view turned they can stand between the camera and you, and then they fade. */
+  const tallWalls: FadingWall[] = [];
+  const ownPaint = (rect: FadingWall['rect']) => { const m = paintSide.clone(); tallWalls.push({ rect, mats: [m] }); return m; };
   // The left wall climbs with the stairs: two storeys at the back, stepping down
   // over the stairs, low toward the camera.
   {
@@ -112,7 +115,7 @@ export function buildHome(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Wo
     // drawn in (−z, y): the shape's x runs from the front (−z small) to the back
     const pts: [number, number][] = [[-B.z1, 0], [-B.z1, LOW], [-1.0, LOW], [-1.0, 3.4], [-HOUSE.edge, 5.6], [-HOUSE.edge, H2], [-BACK, H2], [-BACK, 0]];
     sh.moveTo(...pts[0]); for (const p of pts.slice(1)) sh.lineTo(...p);
-    const wall = add(new THREE.ExtrudeGeometry(sh, { depth: 0.14, bevelEnabled: false }), paintSide, -0.07, 0, 0, Math.PI / 2);
+    const wall = add(new THREE.ExtrudeGeometry(sh, { depth: 0.14, bevelEnabled: false }), ownPaint({ x0: -0.14, x1: 0, z0: BACK, z1: -1.0 }), -0.07, 0, 0, Math.PI / 2);
     void wall;
     box(0.2, 0.05, B.z1 - 1.0, M.trim, 0, LOW, (1.0 + B.z1) / 2);
   }
@@ -120,9 +123,10 @@ export function buildHome(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Wo
   {
     // with the guest room's door in it (up on the landing)
     const d = HOUSE.door, DH = 2.15, top = H2 - H;
-    box(0.14, top, d.z0 - BACK, paintSide, 12, H + top / 2, (BACK + d.z0) / 2);
-    box(0.14, top, -1.5 - d.z1, paintSide, 12, H + top / 2, (d.z1 - 1.5) / 2);
-    box(0.14, H2 - (UP + DH), d.z1 - d.z0, paintSide, 12, (UP + DH + H2) / 2, (d.z0 + d.z1) / 2);
+    const upper = ownPaint({ x0: 11.93, x1: 12.07, z0: BACK, z1: -1.5 });
+    box(0.14, top, d.z0 - BACK, upper, 12, H + top / 2, (BACK + d.z0) / 2);
+    box(0.14, top, -1.5 - d.z1, upper, 12, H + top / 2, (d.z1 - 1.5) / 2);
+    box(0.14, H2 - (UP + DH), d.z1 - d.z0, upper, 12, (UP + DH + H2) / 2, (d.z0 + d.z1) / 2);
   }
   // Inner walls come straight from the shared map, so every doorway you can
   // walk through is one you can see. The kitchen→terrace wall is glass.
@@ -141,13 +145,13 @@ export function buildHome(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Wo
       slid.renderOrder = 5;
       continue;
     }
-    box(0.14, p.h, len, paintSide, p.x, p.h / 2, mid);
+    box(0.14, p.h, len, p.h === LOW ? paintSide : ownPaint({ x0: p.x - 0.07, x1: p.x + 0.07, z0: p.z0, z1: p.z1 }), p.x, p.h / 2, mid);
     if (p.h === LOW) box(0.2, 0.05, len, M.trim, p.x, LOW, mid);
   }
   // Door frames: two posts and a header, so a doorway reads as a doorway.
   // The header fades when the camera is right behind it (see fadeOccluders).
   const DOOR_H = 2.35;
-  const headers: { x: number; mats: THREE.MeshStandardMaterial[] }[] = [];
+  const headers: { x: number; z0: number; z1: number; mats: THREE.MeshStandardMaterial[] }[] = [];
   for (const d of doorways(pieces)) {
     const glassDoor = d.x === GLASS_X;
     const post = glassDoor ? M.frame : M.trim;
@@ -159,7 +163,7 @@ export function buildHome(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Wo
     for (const m of [wallM, trimM]) m.userData.base = m.opacity;
     box(0.14, H - DOOR_H, d.z1 - d.z0, wallM, d.x, DOOR_H + (H - DOOR_H) / 2, (d.z0 + d.z1) / 2);
     box(0.22, 0.1, d.z1 - d.z0 + 0.24, trimM, d.x, DOOR_H, (d.z0 + d.z1) / 2);
-    headers.push({ x: d.x, mats: [wallM, trimM] });
+    headers.push({ x: d.x, z0: d.z0, z1: d.z1, mats: [wallM, trimM] });
     // a threshold strip on the floor
     const sill = box(0.3, 0.012, d.z1 - d.z0, M.walnut, d.x, 0.006, (d.z0 + d.z1) / 2); void sill;
   }
@@ -462,10 +466,15 @@ export function buildHome(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Wo
     setTime,
     tv() { upstairs.tv(); },
     loadArt: async () => {},
-    fadeOccluders(cam: THREE.Vector3) {
+    // two storeys, cut open at the front: turned further than this, the stairs and the landing would hide the rooms
+    turnMax: (50 * Math.PI) / 180,
+    fadeOccluders(cam: THREE.Vector3, target?: THREE.Vector3) {
+      fadeBetween(tallWalls, cam, target);
       for (const h of headers) {
         // fully there 3m+ to the side, almost gone when the camera is right behind it
-        const o = Math.min(1, Math.max(0.08, (Math.abs(cam.x - h.x) - 0.6) / 2.4));
+        let o = Math.min(1, Math.max(0.08, (Math.abs(cam.x - h.x) - 0.6) / 2.4));
+        // (and with the view turned, when it hangs between the camera and you)
+        if (target && between(cam, target, { x0: h.x - 0.1, x1: h.x + 0.1, z0: h.z0, z1: h.z1 })) o = 0.08;
         for (const m of h.mats) { m.opacity = (m.userData.base as number) * o; m.depthWrite = o > 0.95 && m.userData.base === 1; }
       }
     },

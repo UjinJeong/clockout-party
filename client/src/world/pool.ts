@@ -4,6 +4,7 @@ import { SkyPainter, skyAt } from './sky';
 import { canvasTexture, textPlate } from './textures';
 import { glow } from './decor';
 import { builder, flames, rnd, std, stringLights, tiles } from './kit';
+import { between } from './walls';
 import { buildStage } from './djStage';
 import { stepFloats, type FloatBody, type Pusher } from './floatPhysics';
 import { Fireworks } from './fireworks';
@@ -283,11 +284,13 @@ export function buildPool(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Wo
     nudge(guests: { x: number; z: number }[]) { waders = guests.filter(g => g.x > P.x0 && g.x < P.x1 && g.z > P.z0 && g.z < P.z1); },
     celebrate(seed: number) { fireworks.volley(seed, camX, 5); stage.cheer(); },
     lookUp() { return fireworks.busy ? 1 : 0; },
-    fadeOccluders(cam: THREE.Vector3) {
+    fadeOccluders(cam: THREE.Vector3, target?: THREE.Vector3) {
       camX = cam.x;
       // fade the bar's thatched roof when the camera is right behind it
+      // (or, with the view turned, when the hut stands between the camera and you)
       const b = POOL.bar;
-      const over = cam.x > b.x0 - 2.5 && cam.x < b.x1 + 2.5 && cam.z < 5.2 ? 1 : 0;
+      const over = (cam.x > b.x0 - 2.5 && cam.x < b.x1 + 2.5 && cam.z < 5.2)
+        || (target && between(cam, target, { x0: b.x0 - 1.5, x1: b.x1 + 1.5, z0: b.z0 - 1.5, z1: b.z1 + 1.5 }, 0)) ? 1 : 0;
       for (const m of roofMats) {
         const target = over ? 0.25 : 1;
         m.transparent = true;

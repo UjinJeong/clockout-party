@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { WorldParts } from './world';
 import { BAR, DOOR_HALF, GALLERY_LAYOUT, ROOM_D, WORLD } from '@party/shared';
 import { livingCanvas, tickLivingWall } from './livingWall';
+import { between, fadeBetween, type FadingWall } from './walls';
 import { ART, ROOM_INFO, hangY, slotsFor, wallSize, wallSrc, type Artwork, type Slot } from './art';
 import { fabric, parquet, runner, textPlate } from './textures';
 import { SkyPainter, skyAt, type SkyState } from './sky';
@@ -68,6 +69,11 @@ export function buildGallery(scene: THREE.Scene, renderer: THREE.WebGLRenderer):
   });
 
   const lintels: { x: number; mats: THREE.MeshStandardMaterial[] }[] = [];
+  /**
+   * The tall back part of each partition and end wall, with its own materials and the paintings
+   * hung on it: with the view turned it can stand between the camera and you, and then it fades.
+   */
+  const tallWalls: FadingWall[] = [];
   // Partitions and end walls: tall at the back, low toward the camera, open doorway in the middle.
   const sideWall = (x: number, leftRoom: number, rightRoom: number, door: boolean) => {
     const backLen = door ? ROOM_D / 2 - DOOR_HALF : ROOM_D / 2 + 1.5;
@@ -79,9 +85,12 @@ export function buildGallery(scene: THREE.Scene, renderer: THREE.WebGLRenderer):
       const p = add(new THREE.PlaneGeometry(len, H), mat, x + face * 0.065, H / 2, mid, face * Math.PI / 2);
       return p;
     };
-    if (rightRoom >= 0) tall(backLen, backMid, wallMat[rightRoom], 1);
-    if (leftRoom >= 0) tall(backLen, backMid, wallMat[leftRoom], -1);
-    box(0.12, H, backLen, M.cream, x, H / 2, backMid).scale.set(1, 1, 1);
+    const own: THREE.Material[] = [];
+    const mine = <T extends THREE.Material>(m: T) => { const c = m.clone() as T; own.push(c); return c; };
+    if (rightRoom >= 0) tall(backLen, backMid, mine(wallMat[rightRoom]), 1);
+    if (leftRoom >= 0) tall(backLen, backMid, mine(wallMat[leftRoom]), -1);
+    box(0.12, H, backLen, mine(M.cream), x, H / 2, backMid).scale.set(1, 1, 1);
+    tallWalls.push({ rect: { x0: x - 0.07, x1: x + 0.07, z0: BACK_Z, z1: BACK_Z + backLen }, mats: own, with: [] });
     // low front half-wall with a gilt cap
     box(0.14, LOW, frontLen, M.walnut, x, LOW / 2, frontMid);
     box(0.2, 0.05, frontLen, M.gold, x, LOW + 0.025, frontMid);
@@ -208,6 +217,8 @@ export function buildGallery(scene: THREE.Scene, renderer: THREE.WebGLRenderer):
       frame.add(plate);
       const stand = { x: slot.x + slot.face.x * 1.6, z: slot.z + slot.face.z * 1.6 };
       paintings.push({ art, slot, mesh: canvas, stand });
+      // hung on a side wall: it goes when that wall fades
+      if (slot.face.x !== 0) tallWalls.find(w => Math.abs((w.rect.x0 + w.rect.x1) / 2 - slot.x) < 0.3)?.with!.push(frame);
     });
   }
 
@@ -254,12 +265,15 @@ export function buildGallery(scene: THREE.Scene, renderer: THREE.WebGLRenderer):
     }));
   };
 
-  const fadeOccluders = (cam: THREE.Vector3) => {
+  const fadeOccluders = (cam: THREE.Vector3, target?: THREE.Vector3) => {
     for (const l of lintels) {
       // fully visible 3m+ to the side, almost gone when the camera is right behind it
-      const o = Math.min(1, Math.max(0.06, (Math.abs(cam.x - l.x) - 0.6) / 2.4));
+      let o = Math.min(1, Math.max(0.06, (Math.abs(cam.x - l.x) - 0.6) / 2.4));
+      // (and with the view turned, when it hangs between the camera and you)
+      if (target && between(cam, target, { x0: l.x - 0.1, x1: l.x + 0.1, z0: -DOOR_HALF, z1: DOOR_HALF })) o = 0.06;
       for (const m of l.mats) { m.opacity = o; m.depthWrite = o > 0.95; }
     }
+    fadeBetween(tallWalls, cam, target);
   };
 
   return { paintings, floor, setTime, loadArt, tick: (dt: number) => { decor.tick(dt); tickLivingWall(dt); }, fadeOccluders };

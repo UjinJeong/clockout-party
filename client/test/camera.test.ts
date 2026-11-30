@@ -88,6 +88,9 @@ describe('turning the view', () => {
     expect(clampYaw(2)).toBe(YAW_MAX);
     expect(clampYaw(-9)).toBe(-YAW_MAX);
     expect(clampYaw(0.3)).toBe(0.3);
+    // a place can allow less (the two-storey house)
+    expect(clampYaw(2, 0.87)).toBe(0.87);
+    expect(clampYaw(-2, 0.87)).toBe(-0.87);
   });
   it('walking keys follow the screen: "up" goes into the picture', () => {
     expect(screenToMap({ x: 0.3, z: -0.8 }, 0)).toEqual({ x: 0.3, z: -0.8 });

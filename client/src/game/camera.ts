@@ -21,7 +21,8 @@ const NEAR_PORTRAIT = { offset: new THREE.Vector3(0, 6.2, 7.6), ahead: 1.4, look
 
 /** How far the view turns each way: a quarter turn shows a side wall head-on; further, the camera would pass behind the back wall. */
 export const YAW_MAX = Math.PI / 2;
-export const clampYaw = (yaw: number) => Math.min(YAW_MAX, Math.max(-YAW_MAX, yaw));
+/** (`max`: a place can allow less, see World.turnMax) */
+export const clampYaw = (yaw: number, max = YAW_MAX) => Math.min(max, Math.max(-max, yaw));
 
 /** A direction on the screen (x right, z toward the camera) as a direction on the map, for a view turned by `yaw`. */
 export function screenToMap(d: { x: number; z: number }, yaw: number): { x: number; z: number } {

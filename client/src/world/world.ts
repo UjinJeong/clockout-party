@@ -20,7 +20,13 @@ export interface World {
   /** Animate lights, water, flames… */
   tick(dt: number): void;
   /** Fade anything that would block the view from right behind the camera. */
-  fadeOccluders(camera: THREE.Vector3): void;
+  /**
+   * How far the view may be turned each way here (radians), when less than the usual quarter turn.
+   * The house is two storeys cut open at the front: from further round, the stairs and the landing hide the rooms.
+   */
+  turnMax?: number;
+  /** Fade what would hide the view: what stands right in front of the camera and, with the view turned, the walls between it and `target` (you). */
+  fadeOccluders(camera: THREE.Vector3, target?: THREE.Vector3): void;
   /** Load the heavier images once the first frame is up. */
   loadArt(onProgress?: (done: number, total: number) => void): Promise<void>;
   /** Where everyone is standing right now: things in the world can react (pool toys get shoved). */
