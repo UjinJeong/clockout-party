@@ -60,3 +60,45 @@ describe('on a tall phone screen', () => {
     expect(y).toBeLessThan(0.1);
   });
 });
+
+import { YAW_MAX, clampYaw, screenToMap, viewDir } from '../src/game/camera';
+
+describe('turning the view', () => {
+  const at = new THREE.Vector3(6, 0, 1);
+  it('no turn is exactly the view there was', () => {
+    for (const [zoom, aspect, lift] of [[0, 16 / 9, 0], [1, 16 / 9, 0], [0.4, 0.5, 0.6]] as const) {
+      const a = cameraPose(at, zoom, aspect, lift), b = cameraPose(at, zoom, aspect, lift, 0);
+      expect(b.position.toArray()).toEqual(a.position.toArray());
+      expect(b.lookAt.toArray()).toEqual(a.lookAt.toArray());
+      expect(b.fov).toBe(a.fov);
+    }
+  });
+  it('a quarter turn swings the camera round you: same distance and height, now beside you, looking across', () => {
+    const front = cameraPose(at, 0, 16 / 9), side = cameraPose(at, 0, 16 / 9, 0, Math.PI / 2);
+    expect(side.position.x - at.x).toBeCloseTo(front.position.z - at.z, 5);
+    expect(side.position.z - at.z).toBeCloseTo(0, 5);
+    expect(side.position.y).toBeCloseTo(front.position.y, 5);
+    expect(side.lookAt.x).toBeLessThan(at.x);          // toward the left wall
+    expect(side.lookAt.z).toBeCloseTo(at.z, 5);
+    const other = cameraPose(at, 0, 16 / 9, 0, -Math.PI / 2);
+    expect(other.position.x - at.x).toBeCloseTo(-(front.position.z - at.z), 5);
+  });
+  it('stops at a quarter turn each way', () => {
+    expect(YAW_MAX).toBeCloseTo(Math.PI / 2);
+    expect(clampYaw(2)).toBe(YAW_MAX);
+    expect(clampYaw(-9)).toBe(-YAW_MAX);
+    expect(clampYaw(0.3)).toBe(0.3);
+  });
+  it('walking keys follow the screen: "up" goes into the picture', () => {
+    expect(screenToMap({ x: 0.3, z: -0.8 }, 0)).toEqual({ x: 0.3, z: -0.8 });
+    const up = screenToMap({ x: 0, z: -1 }, Math.PI / 2);
+    expect(up.x).toBeCloseTo(-1); expect(up.z).toBeCloseTo(0);
+    const right = screenToMap({ x: 1, z: 0 }, Math.PI / 2);
+    expect(right.x).toBeCloseTo(0); expect(right.z).toBeCloseTo(-1);
+  });
+  it('which way the view looks, as a facing direction', () => {
+    expect(Math.abs(viewDir(0))).toBeCloseTo(Math.PI);          // toward the back wall (−z)
+    expect(viewDir(Math.PI / 2)).toBeCloseTo(-Math.PI / 2);     // toward −x
+    expect(viewDir(-Math.PI / 2)).toBeCloseTo(Math.PI / 2);     // toward +x
+  });
+});
