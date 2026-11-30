@@ -440,6 +440,8 @@ describe('one server for everything', () => {
   it('serves the web page from the same address as the game', async () => {
     const res = await fetch('http://localhost:2568/');
     expect(res.status).toBe(200);
+    // the page itself is always asked for again, so a new deploy shows at once (it names the new script files)
+    expect(res.headers.get('cache-control')).toBe('no-cache');
     expect(await res.text()).toContain('퇴근 파티');
   });
   it('still answers the game routes', async () => {

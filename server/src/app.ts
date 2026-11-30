@@ -30,6 +30,11 @@ export default config({
     // The built web client (client/dist) is served from the same address, so a host
     // only needs to run this one server. CLIENT_DIST can point somewhere else.
     const dist = process.env.CLIENT_DIST ?? fileURLToPath(new URL('../../client/dist', import.meta.url));
-    if (existsSync(dist)) app.use(express.static(dist, { index: 'index.html', maxAge: '1h' }));
+    // The page itself is checked with the server every time: it names the script files of the current
+    // build, so kept for an hour a visitor would go on seeing the site from before a deploy.
+    if (existsSync(dist)) app.use(express.static(dist, {
+      index: 'index.html', maxAge: '1h',
+      setHeaders: (res, file) => { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); },
+    }));
   },
 });
