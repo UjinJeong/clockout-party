@@ -1,0 +1,35 @@
+퇴근 파티 (clockout-party)
+Copyright (c) 2026 정유진 (UjinJeong). All rights reserved.
+
+이 저장소에는 조건이 다른 두 가지가 들어 있습니다.
+
+1. 그림 (Artwork)
+
+   client/public/ 아래의 작품 사진과, 그 작품으로 만든 자료(작은 사본, 움직임 지도,
+   깊이 지도, 오려 낸 조각 등), 그리고 관리 페이지로 올린 그림은 정유진의 저작물입니다.
+   저작권자의 서면 허락 없이 복제, 수정, 배포, 전시, 상업적 이용,
+   AI 모델의 학습 자료로 쓰는 것을 허락하지 않습니다.
+
+2. 코드 (Source code)
+
+   이 저장소의 소스 코드와 문서는 공부와 참고를 위해 읽을 수 있도록 공개되어 있습니다.
+   저작권자의 서면 허락 없이 복제하여 사용, 수정, 다시 배포, 판매하는 것을 허락하지 않습니다.
+   사용하고 싶으시면 GitHub 저장소의 Issue로 문의해 주세요.
+
+3. 다른 사람이 만든 것 (Third-party software)
+
+   이 프로젝트가 사용하는 오픈소스 라이브러리(three.js, Colyseus, Express 등)와 글꼴은
+   각각의 라이선스를 따르며, 위 조건은 그것들에 적용되지 않습니다.
+
+이 소프트웨어는 있는 그대로 제공되며, 어떤 보증도 하지 않습니다.
+
+---
+
+English summary
+
+All rights reserved. The artwork (the paintings under client/public/ and everything derived
+from them) may not be copied, modified, redistributed, exhibited, used commercially, or used
+to train AI models without written permission from the copyright holder. The source code is
+published for reading and reference only; it may not be used, modified, or redistributed
+without written permission. Third-party open-source software and fonts remain under their
+own licenses. The software is provided "as is", without warranty of any kind.
