@@ -9,9 +9,11 @@ import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach } from
 import { boot, type ColyseusTestServer } from '@colyseus/testing';
 import app from '../src/app';
 import type { PartyRoom } from '../src/PartyRoom';
+import { PartyRoom as PartyRoomClass } from '../src/PartyRoom';
+import { whoKnocks } from '../src/admin';
 import { resetBoards } from '../src/boards';
 import { createBoardStore } from '../src/boardStore';
-import { CHAT_EVERY, DOZE_AFTER, ENERGY, MAPS, MOOD_ENERGY } from '@party/shared';
+import { CHAT_EVERY, LIKE_EVERY, DOZE_AFTER, ENERGY, MAPS, MOOD_ENERGY } from '@party/shared';
 
 let colyseus: ColyseusTestServer;
 beforeAll(async () => { colyseus = await boot(app); });
@@ -788,5 +790,58 @@ describe('manager page: gallery', () => {
     expect(g.canSave).toBe(false);
     const put = await fetch('http://localhost:2568/admin/api/gallery', { method: 'PUT', headers: { authorization: auth, 'content-type': 'application/json' }, body: JSON.stringify({ gallery: g.gallery, version: g.version }) });
     expect(put.status).toBe(503);
+  });
+});
+
+describe('🔐 hardening', () => {
+  const wait = (ms = 80) => new Promise(r => setTimeout(r, ms));
+  const auth = 'Basic ' + Buffer.from('admin:test-pass').toString('base64');
+  const boardOf = (c: any) => { const got = new Promise<any>(res => c.onMessage('board', res)); c.send('board', {}); return got; };
+
+  it('a heart only counts on a painting that hangs in the gallery', async () => {
+    const room = await colyseus.createRoom<PartyRoom>('party', {});
+    const a = await colyseus.connectTo(room, { name: 'A' });
+    a.onMessage('likes', () => {});
+    a.send('like', { art: '999' }); await wait(LIKE_EVERY * 1000 + 60);
+    a.send('like', { art: 'made-up-key' }); await wait(LIKE_EVERY * 1000 + 60);
+    expect((await boardOf(a)).likes).toEqual({});
+    a.send('like', { art: '3' }); await wait();
+    expect((await boardOf(a)).likes).toEqual({ '3': 1 });
+  });
+
+  it('hearts cannot be fired in a burst', async () => {
+    const room = await colyseus.createRoom<PartyRoom>('party', {});
+    const a = await colyseus.connectTo(room, { name: 'A' });
+    a.onMessage('likes', () => {});
+    for (const art of ['1', '2', '3', '4', '5']) a.send('like', { art });
+    await wait();
+    expect((await boardOf(a)).likes).toEqual({ '1': 1 });
+  });
+
+  it('only so many parties can be open at once', async () => {
+    const before = PartyRoomClass.maxRooms;
+    PartyRoomClass.maxRooms = 2;
+    try {
+      await colyseus.createRoom<PartyRoom>('party', {});
+      await colyseus.createRoom<PartyRoom>('party', {});
+      await expect(colyseus.sdk.create('party', {})).rejects.toBeTruthy();
+      expect(PartyRoomClass.open.size).toBe(2);
+    } finally { PartyRoomClass.maxRooms = before; }
+  });
+
+  it("the monitor's own buttons only work from the monitor page (not from a link on another site)", async () => {
+    const api = (site?: string) => fetch('http://localhost:2568/admin/monitor/api', { headers: { authorization: auth, ...(site ? { 'sec-fetch-site': site } : {}) } });
+    expect((await api('cross-site')).status).toBe(403);
+    expect((await api('none')).status).toBe(403);       // typed or followed as a plain address
+    expect((await api()).status).toBe(403);
+    expect((await api('same-origin')).status).toBe(200);
+  });
+
+  it('a made-up X-Forwarded-For is believed only when a proxy on a private address passed it on', () => {
+    expect(whoKnocks('203.0.113.50', '1.2.3.4')).toBe('203.0.113.50');           // reached directly: the header is anyone's guess
+    expect(whoKnocks('10.0.3.9', '1.2.3.4, 198.51.100.7')).toBe('198.51.100.7'); // behind Render's proxy
+    expect(whoKnocks('::ffff:127.0.0.1', '198.51.100.7')).toBe('198.51.100.7');  // behind a tunnel on this machine
+    expect(whoKnocks('127.0.0.1', '')).toBe('127.0.0.1');
+    expect(whoKnocks(undefined, '')).toBe('?');
   });
 });

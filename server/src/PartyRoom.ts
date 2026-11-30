@@ -1,11 +1,14 @@
 import { Room, type Client } from '@colyseus/core';
 import {
-  CHAT_EVERY, DISMISS_DELAY, IDLE_KICK, LEAVE_CODE, isOwnerKey, type LeaveReason, ACT_EVERY, isAct, spawnSpot, Board, CLINK, Clinks, TOGETHER, hasCompany, isNear, DOZE_AFTER, ENERGY, FIREWORK_COOLDOWN, nearStage, sanitizeHours, MAX_PLAYERS, MAX_SPEED, MOOD_ENERGY, batteryOf, chargeRate, finite, isEmote, isMood, isTheme, mapFor,
+  CHAT_EVERY, DISMISS_DELAY, IDLE_KICK, LEAVE_CODE, isOwnerKey, type LeaveReason, ACT_EVERY, isAct, spawnSpot, Board, CLINK, Clinks, TOGETHER, hasCompany, isNear, DOZE_AFTER, ENERGY, FIREWORK_COOLDOWN, GALLERY, LIKE_EVERY, MAX_ROOMS, nearStage, sanitizeHours, MAX_PLAYERS, MAX_SPEED, MOOD_ENERGY, batteryOf, chargeRate, finite, isEmote, isMood, isTheme, mapFor,
   moveWithCollision, nearbyIds, nearestWalkable, stepEnergy, type WorldMap, parseLook, sanitizeChat, sanitizeName, sanitizeTitle, validateVoice,
 } from '@party/shared';
 import { saveLike, saveNote, sharedBoard, voterOf } from './boards';
 import { PartyState, Player } from './schema';
 import { stats } from './stats';
+
+/** The keys a heart can be on: the gallery's paintings (the same ids the client sends). */
+const PAINTINGS = new Set(GALLERY.items.map(it => String(it.i)));
 
 export interface PartyMetadata { title: string; theme: string; private: boolean }
 
@@ -17,6 +20,8 @@ interface Track {
   idle: number;
   /** When they last did a little act (dive, squirt, TV). */
   actAt?: number;
+  /** When they last pressed a heart. */
+  likeAt?: number;
   /** Only the first answer to "how was your day" sets your arrival energy. */
   moodSet: boolean;
 }
@@ -29,6 +34,8 @@ interface Track {
 export class PartyRoom extends Room<{ state: PartyState; metadata: PartyMetadata }> {
   /** Every open party on this server, so the manager page can close one or walk someone out. */
   static readonly open = new Map<string, PartyRoom>();
+  /** How many can be open at once (tests lower it). */
+  static maxRooms = MAX_ROOMS;
   maxClients = MAX_PLAYERS;
   patchRate = 50;
   maxMessagesPerSecond = 40;
@@ -147,13 +154,19 @@ export class PartyRoom extends Room<{ state: PartyState; metadata: PartyMetadata
     },
     /** ❤️ on a painting (again to take it back) */
     like: (client: Client, m: unknown) => {
-      if (!this.state.players.has(client.sessionId)) return;
+      const t = this.tracks.get(client.sessionId);
+      if (!t || !this.state.players.has(client.sessionId)) return;
       const art = (m as { art?: unknown } | null)?.art;
+      // only a painting that hangs here can be hearted: a made-up key would be kept (and saved) forever
+      if (typeof art !== 'string' || !PAINTINGS.has(art)) return;
+      const now = Date.now();
+      if (now - (t.likeAt ?? 0) < LIKE_EVERY * 1000) return;
+      t.likeAt = now;
       const voter = this.voters.get(client.sessionId) ?? 's' + client.sessionId;
       const r = this.hearts.toggleLike(voter, art);
       if (!r) return;
       for (const room of this.sameWall(true)) room.broadcast('likes', { art, n: r.n });
-      void saveLike(this.state.theme, art as string, voter, r.on);
+      void saveLike(this.state.theme, art, voter, r.on);
     },
     sit: (client: Client, m: unknown) => this.onSit(client, (m as { seat?: unknown } | null)?.seat),
     stand: (client: Client) => { this.standUp(client.sessionId); this.active(client.sessionId); },
@@ -181,22 +194,28 @@ export class PartyRoom extends Room<{ state: PartyState; metadata: PartyMetadata
   };
 
   async onCreate(options: Record<string, unknown> = {}) {
-    const isPrivate = options.private === true;
-    const title = sanitizeTitle(options.title);
-    const theme = isTheme(options.theme) ? options.theme : 'gallery';
-    this.map = mapFor(theme);
-    this.hearts = await sharedBoard(theme);
-    this.notes = isPrivate ? new Board() : this.hearts;
-    this.state.title = title;
-    this.state.theme = theme;
-    this.state.isPrivate = isPrivate;
-    if (isOwnerKey(options.ownerKey)) this.ownerKey = options.ownerKey;
-    PartyRoom.open.set(this.roomId, this);
-    this.clock.setInterval(() => this.advance(0.5), 500);
-    await this.setMatchmaking({
-      metadata: { title, theme, private: isPrivate },
-      private: isPrivate,
-    });
+    if (PartyRoom.open.size >= PartyRoom.maxRooms) throw new Error('지금은 열린 파티가 너무 많아요. 열려 있는 파티에 들어가 보세요.');
+    PartyRoom.open.set(this.roomId, this); // counted from the first moment, so a burst of new parties can't slip past
+    try {
+      const isPrivate = options.private === true;
+      const title = sanitizeTitle(options.title);
+      const theme = isTheme(options.theme) ? options.theme : 'gallery';
+      this.map = mapFor(theme);
+      this.hearts = await sharedBoard(theme);
+      this.notes = isPrivate ? new Board() : this.hearts;
+      this.state.title = title;
+      this.state.theme = theme;
+      this.state.isPrivate = isPrivate;
+      if (isOwnerKey(options.ownerKey)) this.ownerKey = options.ownerKey;
+      this.clock.setInterval(() => this.advance(0.5), 500);
+      await this.setMatchmaking({
+        metadata: { title, theme, private: isPrivate },
+        private: isPrivate,
+      });
+    } catch (e) {
+      PartyRoom.open.delete(this.roomId); // a party that never opened doesn't take a place
+      throw e;
+    }
   }
 
   onJoin(client: Client, options: Record<string, unknown> = {}) {

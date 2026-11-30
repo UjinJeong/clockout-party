@@ -41,11 +41,19 @@ function same(a: string, b: string) {
 export const ADMIN_TRIES = 10;
 export const ADMIN_WAIT = 10 * 60_000;
 const wrong = new Map<string, { n: number; since: number }>();
-/** Who is knocking: the last address in X-Forwarded-For is the one Render's proxy saw (earlier ones can be made up). */
-const knocker = (req: Request) => {
-  const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',').map(s => s.trim()).filter(Boolean);
-  return fwd.at(-1) ?? req.socket.remoteAddress ?? '?';
-};
+/** An address only a proxy next to this server can have (this machine, or a private network like Render's). */
+const nearby = (addr: string) => /^(::1$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd][0-9a-f]{2}:|fe80:)/i.test(addr.replace(/^::ffff:/i, ''));
+/**
+ * Who is knocking. Behind a proxy (Render, a tunnel) the connection comes from a private address and
+ * the last address in X-Forwarded-For is the one that proxy saw (earlier ones can be made up).
+ * Reached directly, the whole header can be made up, so the connection's own address is used.
+ */
+export function whoKnocks(remote: string | undefined, forwarded: unknown): string {
+  const fwd = String(forwarded ?? '').split(',').map(s => s.trim()).filter(Boolean);
+  if (remote && !nearby(remote)) return remote;
+  return fwd.at(-1) ?? remote ?? '?';
+}
+const knocker = (req: Request) => whoKnocks(req.socket.remoteAddress, req.headers['x-forwarded-for']);
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization ?? '';
@@ -75,6 +83,16 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
 function fromThePage(req: Request, res: Response, next: NextFunction) {
   if (req.get('x-admin') === '1') return next();
   res.status(403).json({ error: '관리자 페이지에서만 할 수 있어요.' });
+}
+
+/**
+ * Colyseus' monitor changes things with plain GET addresses (/api/room/call?method=…), so a link
+ * on another site, opened in a browser that remembers the password, could close a party. Its API
+ * is answered only when the browser says the request came from a page on this site.
+ */
+function fromThisSite(req: Request, res: Response, next: NextFunction) {
+  if (req.get('sec-fetch-site') === 'same-origin') return next();
+  res.status(403).json({ error: '모니터 페이지에서만 할 수 있어요.' });
 }
 
 export function mountAdmin(app: Application) {
@@ -125,5 +143,6 @@ export function mountAdmin(app: Application) {
     res.status(room ? 200 : 404).json({ ok: !!room && room.dismiss(String(req.params.id), 'kicked') });
   });
   // Colyseus' own live monitor (rooms, connections, kicking a client) for deeper checks.
+  app.use('/admin/monitor/api', requireAdmin, fromThisSite);
   app.use('/admin/monitor', requireAdmin, monitor() as unknown as (req: Request, res: Response, next: NextFunction) => void);
 }

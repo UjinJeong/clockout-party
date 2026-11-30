@@ -5,7 +5,9 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "2567:2567"
+      # Only this machine can reach it: visitors come in through the https tunnel (DEPLOY.md).
+      # Opened to everyone ("2567:2567"), the admin password would travel unencrypted.
+      - "127.0.0.1:2567:2567"
     environment:
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD를 정해 주세요}
     volumes:

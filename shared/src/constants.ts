@@ -2,6 +2,8 @@
 
 export const ROOM_NAME = 'party';
 export const MAX_PLAYERS = 20;
+/** Most parties open at once on one server (each one runs its own clock, so they can't be endless). */
+export const MAX_ROOMS = 100;
 
 /** Players within this distance (metres) hear each other. */
 export const NEAR_RADIUS = 4.5;

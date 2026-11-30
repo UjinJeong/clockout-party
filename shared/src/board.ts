@@ -9,6 +9,8 @@ export const NOTE_MAX = 60;
 export const NOTES_KEPT = 30;
 /** Seconds between two notes from the same guest. */
 export const NOTE_EVERY = 20;
+/** Seconds between two hearts from the same guest (a tap, not a stream). */
+export const LIKE_EVERY = 0.3;
 
 export interface Note { name: string; text: string; ts: number; /** so the manager page can take one down */ id?: string }
 /** A note's id: worked out from the note itself, so a note saved before ids existed gets the same one. */

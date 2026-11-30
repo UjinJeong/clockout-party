@@ -1,7 +1,6 @@
 import { FIREWORK_COOLDOWN,
   BATTERY_LABEL, EMOTES, EMOTE_ICON, ENERGY, MOODS, MOOD_ENERGY, MOOD_ICON, MOOD_LABEL, VOICE_MAX_MS,
-  type Battery, type MapRoom, type Mood, type Seat,
-} from '@party/shared';
+  type Battery, type MapRoom, type Mood, type Seat, LIKE_EVERY } from '@party/shared';
 import { CHAT_EVERY, DRINK_ROOMS, HAND_LABEL, type Look, type Note } from '@party/shared';
 import type { Party } from '../game/party';
 import type { PartyConnection } from '../net/types';
@@ -225,8 +224,12 @@ export function createHud(conn: PartyConnection, controls: Controls) {
     conn.writeNote(text); bookInput.value = '';
     sound.play('send');
   }));
+  let likedAt = 0;
   on(likeChip, 'click', () => {
     if (!current) return;
+    // the server takes one heart press at a time; a faster second tap would only show wrong here
+    if (Date.now() - likedAt < LIKE_EVERY * 1000) return;
+    likedAt = Date.now();
     const key = String(current.art.i);
     if (!mine.delete(key)) { mine.add(key); sound.play('heart'); } else sound.play('tick');
     conn.like(key);
