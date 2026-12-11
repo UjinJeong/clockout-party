@@ -513,7 +513,16 @@
     }
   });
   box.addEventListener('input', e => {
-    const t = e.target, hed = t.closest('.hedit');
+    if (busy) return;
+    const t = e.target;
+    if ('exhibitionName' in t.dataset) {
+      const exhibition = exhibitions.find(entry => entry.id === selectedExhibition);
+      exhibition.name = t.value;
+      box.querySelector('[data-exhibition-picker]').selectedOptions[0].textContent = t.value;
+      bar();
+      return;
+    }
+    const hed = t.closest('.hedit');
     if (hed) {
       const h = hallBy(hed.dataset.hall);
       if (t.dataset.h === 'name' || t.dataset.h === 'note') h[t.dataset.h] = t.value;
