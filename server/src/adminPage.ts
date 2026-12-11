@@ -67,7 +67,7 @@ canvas.mprev{width:100%;max-width:520px;border:1px solid #e3d6bd;cursor:crosshai
 button.add{margin-top:10px;background:none;border:1px dashed #b9a682;color:var(--ink);border-radius:3px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer}button.add:disabled{opacity:.45;cursor:default}
 .danger-lite{color:#a33a2c;border-color:#d9a79f}
 .ghalls{background:#f3ead8;border:1px solid #e3d6bd;padding:4px 14px 14px;margin-bottom:18px}.ghalls h2 small{font:500 13px var(--sans);color:var(--ink-2);margin-left:6px}
- .exhibition-editor{display:grid;gap:10px;margin-top:12px}.exhibition-works{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px}.exhibition-works fieldset{min-width:0;border:1px solid #d6c7aa}.exhibition-works label{display:block}.exhibition-editor input:not([type=checkbox]),[data-exhibition-picker]{font:inherit;padding:4px 6px;max-width:100%}
+ .exhibition-editor{display:grid;gap:10px;margin-top:12px}.exhibition-editor input:not([type=checkbox]),[data-exhibition-picker]{font:inherit;padding:4px 6px;max-width:100%}
 .ghall{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #e3d6bd}
 .ghall .sw{width:28px;height:28px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
 .hedit{grid-template-columns:1fr}.swatches{display:flex;gap:6px;flex-wrap:wrap}

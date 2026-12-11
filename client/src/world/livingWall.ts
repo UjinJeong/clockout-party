@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { GALLERY, HALL_MOTIONS } from '@party/shared';
+import { exhibitionHalls } from '../exhibition';
+import { HALL_MOTIONS } from '@party/shared';
 import { artMotion, onArtMotion } from '../ui/artMotion';
 
 /**
@@ -23,7 +24,7 @@ export const MARGIN = 0.012;
 
 /** How the paintings in a hall move (the lobby and unknown places stay still). */
 export function motionFor(hallId: string): Motion {
-  const h = GALLERY.halls.find(x => x.id === hallId);
+  const h = exhibitionHalls.find(x => x.id === hallId);
   return HALL_MOTIONS[h?.motion ?? 'still'];
 }
 

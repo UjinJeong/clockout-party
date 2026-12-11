@@ -786,11 +786,18 @@ describe('manager page: gallery', () => {
     expect(g.gallery.items.length).toBeGreaterThan(10);
     expect(g.gallery.halls.length).toBeGreaterThan(0);
     // what the halls section offers: wall colours, ways the paintings move, limits
-    expect(Object.keys(g.options.colors)).toHaveLength(8);
+    expect(g.options.colors).toMatchObject({ moss: expect.any(String), ivory: expect.any(String), sand: expect.any(String) });
     expect(g.options.motions.wind).toContain('바람');
     expect(g.options).toMatchObject({ hallMax: 8, maxHalls: 12, nameMax: 12, noteMax: 80 });
     expect(g.canSave).toBe(false);
-    const put = await fetch('http://localhost:2568/admin/api/gallery', { method: 'PUT', headers: { authorization: auth, 'content-type': 'application/json' }, body: JSON.stringify({ gallery: g.gallery, version: g.version }) });
+    const save = (headers: Record<string, string>) => fetch('http://localhost:2568/admin/api/gallery', {
+      method: 'PUT', headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ gallery: g.gallery, version: g.version }),
+    });
+    expect((await save({ 'x-admin': '1' })).status).toBe(401);
+    expect((await save({ authorization: auth })).status).toBe(403);
+    expect((await save({ authorization: auth, 'x-admin': '1', 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    const put = await save({ authorization: auth, 'x-admin': '1', 'sec-fetch-site': 'same-origin' });
     expect(put.status).toBe(503);
   });
 });

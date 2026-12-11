@@ -56,6 +56,31 @@ describe('exhibition links', () => {
     }
   });
 
+  it('uses the artist exhibition’s own artwork, docent answers and wall colors', async () => {
+    vi.resetModules();
+    vi.stubGlobal('location', { search: '?exhibition=artist' });
+    const { GALLERY: gallery, HALL_COLORS } = await import('@party/shared');
+    const hall = { ...gallery.halls[0], color: 'ivory' as const };
+    const work = { ...gallery.items[0], i: 101, room: hall.id, title: '새 작가의 작품', answers: ['작가의 설명'] };
+    const previous = gallery.exhibitions;
+    gallery.exhibitions = [
+      { id: 'artist', name: '작가 전시', listed: true, catalog: { halls: [hall], items: [work] } },
+      { id: 'draft', name: '준비 중', listed: false, catalog: { halls: [hall], items: [] } },
+    ];
+    try {
+      const { exhibitionArt, exhibitionLayout, listedExhibitions } = await import('../src/exhibition');
+      const { ROOM_INFO: roomInfo } = await import('../src/world/art');
+      const { ANSWERS } = await import('../src/living/answers');
+      expect(exhibitionArt).toEqual([work]);
+      expect(roomInfo[hall.id].color).toBe(HALL_COLORS.ivory);
+      expect(exhibitionLayout.spans[1].slots).toHaveLength(1);
+      expect(ANSWERS[work.i]).toEqual(work.answers);
+      expect(listedExhibitions.map(entry => entry.id)).toEqual(['artist']);
+    } finally {
+      gallery.exhibitions = previous;
+    }
+  });
+
   it('preserves exhibition settings during validation and rejects missing works', () => {
     const entry = { id: 'summer', name: '여름 전시', listed: true, paintings: [GALLERY.items[0].i] };
     const valid = checkGallery({ ...GALLERY, exhibitions: [entry] });

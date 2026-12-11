@@ -64,6 +64,23 @@ describe('saving the gallery to GitHub', () => {
     expect((await store.load()).gallery).toEqual({ ...gallery, exhibitions });
   });
 
+  it('stores independent exhibitions, including empty private drafts and uploaded pictures', async () => {
+    const gh = fakeGitHub();
+    const store = createGalleryStore({ token: 'good-token', repo: 'me/party', fetch: gh.fetch });
+    const { gallery, version } = await store.load();
+    const hall = { ...gallery.halls[0], color: 'navy' };
+    const picture = { ...gallery.items[0], image: 'gallery/artist.jpg', wall: 'gallery/artist-wall.jpg', thumb: 'gallery/artist-thumb.jpg' };
+    const exhibitions = [
+      { id: 'artist', name: '작가 전시', listed: true, catalog: { halls: [hall], items: [picture] } },
+      { id: 'draft', name: '준비 중', listed: false, catalog: { halls: [hall], items: [] } },
+    ];
+    const uploads = [picture.image, picture.wall, picture.thumb].map(path => ({ path, data: JPEG }));
+    expect((await store.save({ ...gallery, exhibitions }, uploads, version)).ok).toBe(true);
+    expect((await store.load()).gallery).toEqual({ ...gallery, exhibitions });
+    expect(gh.files.has('client/public/gallery/artist.jpg')).toBe(true);
+    expect(await store.save({ ...gallery, exhibitions: [{ ...exhibitions[1], listed: true }] }, [], undefined)).toMatchObject({ ok: false, status: 400 });
+  });
+
   it('keeps the uploaded photo byte for byte as the original (bigger than the shrunk copies may be, webp too)', async () => {
     const gh = fakeGitHub();
     const store = createGalleryStore({ token: 'good-token', repo: 'me/party', fetch: gh.fetch });

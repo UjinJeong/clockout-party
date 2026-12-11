@@ -13,13 +13,43 @@
 
   let base = [], items = [], baseHalls = [], halls = [], version = '', canSave = false, repo = '', branch = 'main';
   let baseExhibitions = [], exhibitions = [], selectedExhibition = null;
+  let baseCatalog, defaultCatalog, activeCatalog;
+  let uploading = false;
   const pics = new Map();     // path → { data (base64), url (preview) }
   const motion = new Map();   // painting id → what the 🪄 auto motion found (this visit only)
   let open = null;            // the id being edited
   let loaded = false, busy = false;
 
+  const selectedEntry = () => exhibitions.find(entry => entry.id === selectedExhibition);
+  const syncCatalog = () => Object.assign(activeCatalog, { halls, items });
+  function selectCatalog(id) {
+    const selected = exhibitions.find(entry => entry.id === id);
+    selectedExhibition = selected?.id ?? null;
+    activeCatalog = selected?.catalog ?? defaultCatalog;
+    const saved = selected
+      ? baseExhibitions.find(entry => entry.id === id)?.catalog ?? { halls: [], items: [] }
+      : baseCatalog;
+    ({ halls, items } = activeCatalog);
+    ({ halls: baseHalls, items: base } = saved);
+    open = openHall = null;
+    motion.clear();
+  }
+
+  function exhibitionDraft(entry, catalog) {
+    if (entry.catalog) return entry;
+    const { paintings, ...link } = entry;
+    const selected = new Set(paintings);
+    const works = catalog.items.filter(item => selected.has(item.i)).map(item => {
+      const work = { ...item };
+      delete work.hidden; // Old links also showed selected paintings taken off the default walls.
+      return work;
+    });
+    const rooms = new Set(works.map(item => item.room));
+    return { ...link, catalog: { halls: catalog.halls.filter(hall => rooms.has(hall.id)), items: works } };
+  }
+
   const exhibitionsChanged = () => JSON.stringify(exhibitions) !== JSON.stringify(baseExhibitions);
-  const changed = () => exhibitionsChanged() || JSON.stringify(items) !== JSON.stringify(base) || JSON.stringify(halls) !== JSON.stringify(baseHalls);
+  const changed = () => exhibitionsChanged() || JSON.stringify(defaultCatalog) !== JSON.stringify(baseCatalog);
   /** [id, name, most paintings] for each hall, in building order */
   const rooms = () => halls.map(h => [h.id, h.name, OPT.hallMax]);
   const holds = id => items.filter(x => x.room === id).length;   // every painting, taken down ones too
@@ -40,10 +70,15 @@
       const r = await fetch('/admin/api/gallery', { cache: 'no-store' });
       const g = await r.json();
       if (!r.ok) throw new Error(g.error || '불러오지 못했어요.');
-      base = g.gallery.items; items = structuredClone(base); baseHalls = g.gallery.halls; halls = structuredClone(baseHalls); if (g.options) OPT = g.options; openHall = null; version = g.version; canSave = g.canSave; repo = g.repo; branch = g.branch;
-      baseExhibitions = g.gallery.exhibitions ?? [];
+      baseCatalog = { halls: g.gallery.halls, items: g.gallery.items };
+      defaultCatalog = structuredClone(baseCatalog);
+      baseExhibitions = (g.gallery.exhibitions ?? []).map(entry => exhibitionDraft(entry, baseCatalog));
       exhibitions = structuredClone(baseExhibitions);
-      pics.clear(); motion.clear(); open = null; loaded = true;
+      if (g.options) OPT = g.options;
+      ({ version, canSave, repo, branch } = g);
+      pics.clear();
+      selectCatalog(selectedExhibition);
+      loaded = true;
       render();
     } catch (e) { box.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
   }
@@ -57,7 +92,7 @@
       const list = items.filter(x => x.room === room);
       parts.push('<section class="groom"><h2>' + esc(name) + ' <small>걸린 그림 ' + shown(room) + ' / ' + max + '</small></h2>');
       parts.push(list.map(card).join('') || '<p class="empty">이 전시실에는 그림이 없어요.</p>');
-      parts.push('<button class="add" data-add="' + room + '"' + (shown(room) >= max ? ' disabled title="벽이 꽉 찼어요. 다른 그림을 내리면 걸 수 있어요."' : '') + '>＋ 새 그림 걸기</button></section>');
+      parts.push('<button class="add" data-add="' + room + '"' + (shown(room) >= max ? ' disabled title="벽이 꽉 찼어요. 다른 그림을 내리면 걸 수 있어요."' : '') + '>' + (selectedExhibition ? '＋ 사진 여러 장 올리기' : '＋ 새 그림 걸기') + '</button></section>');
     }
     box.innerHTML = parts.join('');
     for (const c of box.querySelectorAll('canvas[data-brush]')) drawPreview(c, motion.get(+c.dataset.brush));
@@ -66,25 +101,22 @@
   }
 
   function exhibitionsSection() {
-    const exhibition = exhibitions.find(entry => entry.id === selectedExhibition);
+    const exhibition = selectedEntry();
     const options = exhibitions.map(entry => '<option value="' + esc(entry.id) + '"' + (entry === exhibition ? ' selected' : '') + '>' + esc(entry.name) + '</option>').join('');
     const toolbar = '<section class="ghalls"><h2>전시별 링크</h2>'
-      + '<p class="note">기존 주소에서는 기본 전시가 열려요. 여기서 만든 링크로는 고른 작품을 혼자 둘러볼 수 있어요. 공개 목록에서 내린 전시도 링크를 가진 사람은 열 수 있어요.</p>'
-      + '<label>편집할 전시 <select data-exhibition-picker><option value="">전시 선택</option>' + options + '</select></label> '
+      + '<p class="note">기본 전시와 작가별 전시는 작품과 관을 각각 관리해요. 저장한 사진은 공개 서버에 올라가요. 공개 목록에 표시하지 않아도 링크가 있으면 둘러볼 수 있어요.</p>'
+      + '<label>편집할 전시 <select data-exhibition-picker><option value="">기본 전시</option>' + options + '</select></label> '
       + '<button class="mini" data-exhibition-new' + (exhibitions.length >= 50 ? ' disabled' : '') + '>새 전시</button>';
     if (!exhibition) return toolbar + '</section>';
 
-    const saved = baseExhibitions.some(entry => entry.id === exhibition.id);
-    const groups = halls.map(hall => '<fieldset><legend>' + esc(hall.name) + '</legend>'
-      + items.filter(item => item.room === hall.id).map(item => '<label><input type="checkbox" data-exhibition-art="' + item.i + '"'
-        + (exhibition.paintings.includes(item.i) ? ' checked' : '') + '> ' + esc(item.title) + '</label>').join('') + '</fieldset>').join('');
+    const saved = baseExhibitions.some(entry => entry.id === exhibition.id && entry.catalog.items.some(item => !item.hidden));
     return toolbar + '<div class="exhibition-editor">'
       + '<label>전시 이름 <input data-exhibition-name maxlength="40" value="' + esc(exhibition.name) + '"></label>'
+      + '<label>작가 이름 <input data-exhibition-artist maxlength="60" value="' + esc(exhibition.artist) + '"></label>'
       + '<label><input type="checkbox" data-exhibition-listed' + (exhibition.listed ? ' checked' : '') + '> 공개 목록에 표시</label>'
-      + '<div class="exhibition-works">' + groups + '</div>'
       + '<div><button class="mini" data-exhibition-copy' + (saved ? '' : ' disabled') + '>링크 복사</button> '
       + '<button class="mini danger-lite" data-exhibition-remove>전시 삭제</button></div>'
-      + '<p class="note" data-exhibition-status aria-live="polite">' + (saved ? '저장한 변경은 배포 후 링크에 반영돼요.' : '저장한 뒤 링크를 복사할 수 있어요.') + '</p></div></section>';
+      + '<p class="note" data-exhibition-status aria-live="polite">' + (saved ? '저장한 변경은 배포 후 링크에 반영돼요.' : '그림을 한 점 이상 걸고 저장하면 링크를 복사할 수 있어요.') + '</p></div></section>';
   }
 
   async function copyExhibitionLink(id) {
@@ -207,13 +239,14 @@
   }
 
   function bar() {
+    syncCatalog();
     const n = items.filter(it => { const b = base.find(x => x.i === it.i); return !b || JSON.stringify(b) !== JSON.stringify(it); }).length + base.filter(b => !items.some(x => x.i === b.i)).length;
     $('gbar').hidden = !loaded;
     const moved = !n && JSON.stringify(items) !== JSON.stringify(base); // only the hanging order changed
     const hc = hallChanges().length;
-    $('gcount').textContent = (exhibitionsChanged() ? '전시 링크 설정 바뀜 · ' : '') + [hc ? '관 ' + hc + '곳' : '', n ? '그림 ' + n + '점' : ''].filter(Boolean).join(' · ') + (n || hc ? ' 바뀜' : moved ? '거는 순서가 바뀌었어요' : exhibitionsChanged() ? '저장 대기 중' : '바뀐 내용 없음');
-    $('gsave').disabled = !changed() || !canSave || busy || busyMotion();
-    $('gundo').disabled = !changed() || busy;
+    $('gcount').textContent = (exhibitionsChanged() ? '작가별 전시 바뀜 · ' : '') + [hc ? '관 ' + hc + '곳' : '', n ? '그림 ' + n + '점' : ''].filter(Boolean).join(' · ') + (n || hc ? ' 바뀜' : moved ? '거는 순서가 바뀌었어요' : exhibitionsChanged() ? '저장 대기 중' : '바뀐 내용 없음');
+    $('gsave').disabled = !changed() || !canSave || busy || uploading || busyMotion();
+    $('gundo').disabled = !changed() || busy || uploading || busyMotion();
   }
 
   const byId = i => items.find(x => x.i === +i);
@@ -256,7 +289,7 @@
   async function putPicture(it, file) {
     const o = await untouched(file);
     const s = await shrink(file);
-    const tag = Math.random().toString(36).slice(2, 8);
+    const tag = crypto.randomUUID().slice(0, 12);
     const name = 'gallery/' + it.i + '-' + tag;
     pics.set(name + '.jpg', s.full); pics.set(name + '-wall.jpg', s.wall); pics.set(name + '-t.jpg', s.thumb);
     pics.set(name + '-orig.' + o.ext, o);
@@ -265,6 +298,56 @@
     if (!it.image && base.some(b => b.i === it.i)) { it.how = ''; it.hint = ''; }
     Object.assign(it, { image: name + '.jpg', wall: name + '-wall.jpg', thumb: name + '-t.jpg', w: s.full.w, h: s.full.h });
     delete it.mask; delete it.depth; delete it.fx; motion.delete(it.i);
+  }
+
+  const MAX_SAVE_SIZE = 22e6;
+  const picturePaths = item => [item.image, item.orig, item.wall, item.thumb, item.mask, item.depth].filter(Boolean);
+  const uploadSize = pictures => pictures.reduce((size, picture) => size + picture.data.length, 0);
+  function pendingPictures() {
+    const catalogs = [defaultCatalog, ...exhibitions.map(entry => entry.catalog)];
+    const used = new Set(catalogs.flatMap(catalog => catalog.items.flatMap(picturePaths)));
+    return [...pics].filter(([path]) => used.has(path)).map(([path, picture]) => ({ path, data: picture.data }));
+  }
+
+  async function addPictures(room, files, batch) {
+    if (!files.length || !hallBy(room)) return;
+    uploading = true;
+    box.inert = true;
+    bar();
+    $('gmsg').textContent = '사진을 준비하는 중…';
+    const issues = [];
+    let added = 0;
+    for (const file of files) {
+      if (shown(room) >= slots(room) || items.length >= 200) {
+        issues.push('관이나 전시가 꽉 차서 남은 사진은 추가되지 않았어요.');
+        break;
+      }
+      const i = Math.max(99, ...items.map(item => item.i), ...base.map(item => item.i)) + 1;
+      const title = batch ? file.name.replace(/\.[^.]+$/, '').trim().slice(0, 40) || '새 그림' : '새 그림';
+      const item = { i, room, title, w: 1000, h: 1000, desc: '', doc: '', how: '', hint: '', answers: ['', '', '', ''] };
+      try {
+        const size = uploadSize(pendingPictures());
+        await putPicture(item, file);
+        const extra = picturePaths(item).map(path => pics.get(path));
+        if (size + uploadSize(extra) > MAX_SAVE_SIZE) {
+          for (const path of picturePaths(item)) pics.delete(path);
+          issues.push('한 번에 저장할 수 있는 크기에 도달했어요. 먼저 저장한 뒤 남은 사진을 추가해 주세요.');
+          break;
+        }
+        items.push(item);
+        if (batch) item.fx = {};
+        open = item.i;
+        added += 1;
+      } catch (error) {
+        issues.push(file.name + ' · ' + error.message);
+      }
+    }
+    uploading = false;
+    box.inert = false;
+    $('gmsg').className = issues.length ? 'bad' : '';
+    $('gmsg').textContent = [added ? added + '점 추가했어요.' : '', ...issues].filter(Boolean).join(' ');
+    render();
+    if (added && !batch) void makeMotion(byId(open));
   }
 
   // ---- 🪄 auto motion: read a picture for what could move (in this browser; nothing is sent anywhere) ----
@@ -404,16 +487,18 @@
 
   // ---- clicks and typing ----
   box.addEventListener('click', async e => {
-    const b = e.target.closest('button'); if (!b || busy) return;
+    const b = e.target.closest('button'); if (!b || busy || uploading) return;
     const d = b.dataset;
     if ('exhibitionNew' in d) {
+      if (busyMotion()) return;
       const id = 'e-' + crypto.randomUUID().slice(0, 12);
-      exhibitions.push({ id, name: '새 전시', listed: false, paintings: [] });
-      selectedExhibition = id;
+      const hall = { id: 'hall', name: '전시관', color: Object.keys(OPT.colors)[0] || 'moss', motion: 'still', note: '' };
+      exhibitions.push({ id, name: '새 전시', listed: false, catalog: { halls: [hall], items: [] } });
+      selectCatalog(id);
     } else if ('exhibitionRemove' in d) {
-      if (!confirm('이 전시 링크를 삭제할까요? 그림은 그대로 남아요.')) return;
+      if (busyMotion() || !confirm('이 전시와 링크를 삭제할까요?')) return;
       exhibitions = exhibitions.filter(entry => entry.id !== selectedExhibition);
-      selectedExhibition = null;
+      selectCatalog(null);
     } else if ('exhibitionCopy' in d) {
       await copyExhibitionLink(selectedExhibition);
       return;
@@ -445,22 +530,16 @@
     else if (d.forTool) { const m = motion.get(+d.forTool); if (d.tool) m.tool = d.tool; if (d.size) m.size = d.size; }
     else if (d.restore) { const it = byId(d.restore), was = base.find(x => x.i === it.i); delete it.image; delete it.orig; delete it.wall; delete it.thumb; delete it.mask; delete it.depth; delete it.fx; delete it.prompt; delete it.drift; motion.delete(it.i); if (was && !was.image) Object.assign(it, { w: was.w, h: was.h, how: was.how, hint: was.hint }); }
     else if (d.remove) {
-      const usedBy = exhibitions.filter(entry => entry.paintings.includes(+d.remove));
-      if (usedBy.length) {
-        alert('먼저 다음 전시에서 이 그림의 선택을 해제해 주세요. ' + usedBy.map(entry => entry.name).join(', '));
-        return;
-      }
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = '정말 지울까요?'; return; }
       items = items.filter(x => x.i !== +d.remove); open = null;
     } else if (d.add) {
-      const i = Math.max(99, ...items.map(x => x.i), ...base.map(x => x.i)) + 1;
-      // a new painting needs its picture first
-      const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/jpeg,image/png,image/webp';
-      input.onchange = async () => {
-        const file = input.files && input.files[0]; if (!file) return;
-        const it = { i, room: d.add, title: '새 그림', w: 1000, h: 1000, desc: '', doc: '', how: '', hint: '', answers: ['', '', '', ''] };
-        try { await putPicture(it, file); } catch (err) { alert(err.message); return; }
-        items.push(it); open = i; render(); makeMotion(it);
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/jpeg,image/png,image/webp';
+      input.multiple = Boolean(selectedExhibition);
+      const targetCatalog = activeCatalog;
+      input.onchange = () => {
+        if (targetCatalog === activeCatalog && !busy && !uploading) void addPictures(d.add, [...input.files], input.multiple);
       };
       input.click();
       return;
@@ -469,27 +548,35 @@
   });
   box.addEventListener('change', async e => {
     const t = e.target;
-    if (busy) return;
+    if (busy || uploading) return;
     if ('exhibitionPicker' in t.dataset) {
-      selectedExhibition = t.value || null;
+      if (!busyMotion()) selectCatalog(t.value || null);
       render();
       return;
     }
-    if ('exhibitionListed' in t.dataset || 'exhibitionArt' in t.dataset) {
-      const exhibition = exhibitions.find(entry => entry.id === selectedExhibition);
-      if ('exhibitionListed' in t.dataset) exhibition.listed = t.checked;
-      else {
-        const id = +t.dataset.exhibitionArt;
-        exhibition.paintings = t.checked ? [...exhibition.paintings, id] : exhibition.paintings.filter(value => value !== id);
-      }
+    if ('exhibitionListed' in t.dataset) {
+      selectedEntry().listed = t.checked;
       bar();
       return;
     }
     if (t.dataset.file) {
       const it = byId(t.dataset.file), file = t.files && t.files[0];
       if (!file) return;
-      try { await putPicture(it, file); } catch (err) { alert(err.message); render(); return; }
-      render(); makeMotion(it); return;
+      uploading = true;
+      box.inert = true;
+      bar();
+      try {
+        await putPicture(it, file);
+      } catch (err) {
+        alert(err.message);
+        return;
+      } finally {
+        box.inert = false;
+        uploading = false;
+        render();
+      }
+      void makeMotion(it);
+      return;
     }
     if (t.dataset.lv) {
       const it = byId(t.dataset.forLv), m = motion.get(it.i);
@@ -513,10 +600,17 @@
     }
   });
   box.addEventListener('input', e => {
-    if (busy) return;
+    if (busy || uploading) return;
     const t = e.target;
+    if ('exhibitionArtist' in t.dataset) {
+      const exhibition = selectedEntry();
+      if (t.value.trim()) exhibition.artist = t.value;
+      else delete exhibition.artist;
+      bar();
+      return;
+    }
     if ('exhibitionName' in t.dataset) {
-      const exhibition = exhibitions.find(entry => entry.id === selectedExhibition);
+      const exhibition = selectedEntry();
       exhibition.name = t.value;
       box.querySelector('[data-exhibition-picker]').selectedOptions[0].textContent = t.value;
       bar();
@@ -559,23 +653,23 @@
 
   $('gundo').addEventListener('click', () => {
     if ($('gundo').dataset.armed !== '1') { $('gundo').dataset.armed = '1'; $('gundo').textContent = '정말 모두 되돌릴까요?'; setTimeout(() => { $('gundo').dataset.armed = ''; $('gundo').textContent = '모두 되돌리기'; }, 3000); return; }
-    items = structuredClone(base); halls = structuredClone(baseHalls); exhibitions = structuredClone(baseExhibitions); pics.clear(); motion.clear(); open = null; $('gundo').dataset.armed = ''; $('gundo').textContent = '모두 되돌리기'; render();
+    defaultCatalog = structuredClone(baseCatalog); exhibitions = structuredClone(baseExhibitions); selectCatalog(selectedExhibition); pics.clear(); $('gundo').dataset.armed = ''; $('gundo').textContent = '모두 되돌리기'; render();
   });
   $('gsave').addEventListener('click', async () => {
-    if (busy) return;
-    const bad = halls.find(h => !h.name.trim());
+    if (busy || uploading) return;
+    syncCatalog();
+    const catalogs = [defaultCatalog, ...exhibitions.map(entry => entry.catalog)];
+    const bad = catalogs.flatMap(catalog => catalog.halls).find(h => !h.name.trim());
     if (bad) { $('gmsg').textContent = '이름이 빈 관이 있어요.'; $('gmsg').className = 'bad'; return; }
-    const emptyExhibition = exhibitions.find(entry => !entry.name.trim() || !entry.paintings.length);
-    if (emptyExhibition) { $('gmsg').textContent = '각 전시에 이름을 쓰고 그림을 한 점 이상 골라 주세요.'; $('gmsg').className = 'bad'; return; }
-    const titles = hallChanges().concat(exhibitionsChanged() ? ['전시 링크 설정'] : []).concat(items.filter(it => { const b = base.find(x => x.i === it.i); return !b || JSON.stringify(b) !== JSON.stringify(it); }).map(it => it.title));
+    const emptyExhibition = exhibitions.find(entry => !entry.name.trim() || (entry.listed && !entry.catalog.items.some(item => !item.hidden)));
+    if (emptyExhibition) { $('gmsg').textContent = '전시 이름을 쓰고, 공개할 전시에는 그림을 한 점 이상 걸어 주세요.'; $('gmsg').className = 'bad'; return; }
+    const titles = hallChanges().concat(exhibitionsChanged() ? ['작가별 전시 설정'] : []).concat(items.filter(it => { const b = base.find(x => x.i === it.i); return !b || JSON.stringify(b) !== JSON.stringify(it); }).map(it => it.title));
     if (busyMotion()) { $('gmsg').textContent = '그림을 읽는 중이에요. 끝나면 저장해 주세요.'; $('gmsg').className = 'bad'; return; }
-    const used = new Set(items.flatMap(it => [it.image, it.orig, it.wall, it.thumb, it.mask, it.depth]).filter(Boolean));
-    const pictures = [...pics.entries()].filter(([p]) => used.has(p)).map(([path, v]) => ({ path, data: v.data }));
-    // originals go up as they are, so several big photos at once can be more than one save carries
-    if (pictures.reduce((n, p) => n + p.data.length, 0) > 22e6) { $('gmsg').textContent = '새로 올린 사진이 한 번에 저장하기엔 너무 커요. 한두 점씩 나눠서 저장해 주세요.'; $('gmsg').className = 'bad'; return; }
+    const pictures = pendingPictures();
+    if (uploadSize(pictures) > MAX_SAVE_SIZE) { $('gmsg').textContent = '새로 올린 사진이 한 번에 저장하기엔 너무 커요.'; $('gmsg').className = 'bad'; return; }
     busy = true; box.inert = true; bar(); $('gmsg').textContent = '저장하는 중…'; $('gmsg').className = '';
     try {
-      const r = await fetch('/admin/api/gallery', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gallery: { halls, items, exhibitions }, pictures, version, summary: titles.join(', ') }) });
+      const r = await fetch('/admin/api/gallery', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-admin': '1' }, body: JSON.stringify({ gallery: { ...defaultCatalog, exhibitions }, pictures, version, summary: titles.join(', ') }) });
       const g = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(g.error || '저장하지 못했어요.');
       $('gmsg').innerHTML = '저장했어요. 2~5분 뒤 사이트에 반영돼요. <a href="' + esc(g.url) + '" target="_blank" rel="noopener">GitHub에서 보기</a>';

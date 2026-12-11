@@ -81,7 +81,8 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
  * with a plain form; it can't add this header.
  */
 function fromThePage(req: Request, res: Response, next: NextFunction) {
-  if (req.get('x-admin') === '1') return next();
+  const site = req.get('sec-fetch-site');
+  if (req.get('x-admin') === '1' && (!site || site === 'same-origin')) return next();
   res.status(403).json({ error: '관리자 페이지에서만 할 수 있어요.' });
 }
 
@@ -126,7 +127,7 @@ export function mountAdmin(app: Application) {
     try { res.set('Cache-Control', 'no-store').json({ ...(await store().load()), options: HALL_OPTIONS }); }
     catch (e) { res.status(502).json({ error: (e as Error).message || '전시장 정보를 불러오지 못했어요.' }); }
   });
-  app.put('/admin/api/gallery', requireAdmin, express.json({ limit: '24mb' }), async (req, res) => {
+  app.put('/admin/api/gallery', requireAdmin, fromThePage, express.json({ limit: '24mb' }), async (req, res) => {
     const b = (req.body ?? {}) as { gallery?: unknown; pictures?: unknown; version?: unknown; summary?: unknown };
     const r = await store().save(b.gallery, b.pictures, b.version, typeof b.summary === 'string' ? b.summary : '');
     if (r.ok) res.json(r); else res.status(r.status).json({ error: r.error });

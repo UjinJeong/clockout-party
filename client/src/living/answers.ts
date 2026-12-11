@@ -1,4 +1,5 @@
 import { GALLERY } from '@party/shared';
+import { exhibition, exhibitionArt } from '../exhibition';
 
 /**
  * Fixed answers from the docent, keyed by artwork id, one per question in QUESTIONS
@@ -6,5 +7,5 @@ import { GALLERY } from '@party/shared';
  * rest of each painting's words, so the manager page can edit them.
  */
 export const ANSWERS: Record<number, string[]> = Object.fromEntries(
-  GALLERY.items.map(a => [a.i, a.answers]),
+  (exhibition ? exhibitionArt : GALLERY.items).map(a => [a.i, a.answers]),
 );

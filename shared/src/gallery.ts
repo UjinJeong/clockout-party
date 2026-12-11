@@ -13,6 +13,7 @@ export const HALL_MAX = 8;
 export const HALL_COLORS = {
   moss: '#4a5a43', crimson: '#6b2727', navy: '#28324f', teal: '#22434a',
   plum: '#4b2c4a', ochre: '#6a5226', slate: '#3b4650', umber: '#4e3426',
+  ivory: '#e0d8c7', sand: '#bca987',
 } as const;
 export type HallColor = keyof typeof HALL_COLORS;
 /** How the paintings on a hall's walls quietly move. */
@@ -72,14 +73,20 @@ export interface GalleryItem {
   hidden?: boolean;
 }
 
-export interface Exhibition {
+interface ExhibitionLink {
   id: string;
   name: string;
   listed: boolean;
-  paintings: number[];
+  artist?: string;
 }
 
-export interface Gallery { halls: Hall[]; items: GalleryItem[]; exhibitions?: Exhibition[] }
+export interface GalleryCatalog { halls: Hall[]; items: GalleryItem[] }
+export type Exhibition = ExhibitionLink & (
+  { catalog: GalleryCatalog; paintings?: never } |
+  { catalog?: never; paintings: number[] }
+);
+
+export interface Gallery extends GalleryCatalog { exhibitions?: Exhibition[] }
 /** How many paintings a hall shows (taken-down ones don't count). */
 export const shownIn = (g: Gallery, hallId: string) => g.items.filter(x => x.room === hallId && !x.hidden).length;
 
@@ -138,14 +145,14 @@ function checkHalls(raw: unknown): { ok: true; halls: Hall[] } | { ok: false; er
  * the four original halls). Returns the cleaned gallery, or the first problem in plain words
  * (shown on the manager page as is).
  */
-export function checkGallery(input: unknown): { ok: true; gallery: Gallery } | { ok: false; error: string } {
+export function checkGallery(input: unknown, allowEmpty = false): { ok: true; gallery: Gallery } | { ok: false; error: string } {
   const old = Array.isArray(input);
   const o = (old ? { halls: DEFAULT_HALLS, items: input } : input ?? {}) as Record<string, unknown>;
   const hc = checkHalls(o.halls);
   if (!hc.ok) return hc;
   const halls = hc.halls;
   const raw = o.items;
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 200) return { ok: false, error: '그림 목록이 비어 있거나 너무 길어요.' };
+  if (!Array.isArray(raw) || (!allowEmpty && raw.length === 0) || raw.length > 200) return { ok: false, error: '그림 목록이 비어 있거나 너무 길어요.' };
   const items: GalleryItem[] = [];
   const seen = new Set<number>();
   for (const [n, r] of raw.entries()) {
@@ -198,10 +205,23 @@ export function checkGallery(input: unknown): { ok: true; gallery: Gallery } | {
   if (!Array.isArray(o.exhibitions) || o.exhibitions.length > 50) return { ok: false, error: '전시는 50개까지 만들 수 있어요.' };
   const exhibitions: Exhibition[] = [];
   for (const rawExhibition of o.exhibitions) {
-    const { id, name, listed, paintings } = (rawExhibition ?? {}) as Record<string, unknown>;
+    const { id, name, listed, paintings, catalog, artist } = (rawExhibition ?? {}) as Record<string, unknown>;
     const title = text(name, LIMITS.title);
     if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) || exhibitions.some(e => e.id === id) || !title || typeof listed !== 'boolean') {
       return { ok: false, error: '전시 이름이나 링크 설정을 확인해 주세요.' };
+    }
+    const link = { id, name: title, listed };
+    const artistName = text(artist, 60);
+    const metadata = artistName ? { ...link, artist: artistName } : link;
+    if (catalog !== undefined) {
+      const data = (catalog ?? {}) as Record<string, unknown>;
+      const checked = checkGallery({ halls: data.halls, items: data.items }, true);
+      if (!checked.ok) return { ok: false, error: `「${title}」: ${checked.error}` };
+      if (listed && !checked.gallery.items.some(item => !item.hidden)) {
+        return { ok: false, error: `「${title}」을 공개하려면 그림을 한 점 이상 걸어 주세요.` };
+      }
+      exhibitions.push({ ...metadata, catalog: checked.gallery });
+      continue;
     }
     if (!Array.isArray(paintings) || !paintings.length || new Set(paintings).size !== paintings.length || !paintings.every(i => seen.has(i))) {
       return { ok: false, error: `「${title}」에 걸 그림을 한 점 이상 골라 주세요. 삭제된 그림은 목록에서 빼 주세요.` };
@@ -214,7 +234,7 @@ export function checkGallery(input: unknown): { ok: true; gallery: Gallery } | {
       if (count > HALL_MAX) return { ok: false, error: `「${title}」의 한 관에는 그림을 ${HALL_MAX}점까지 걸 수 있어요.` };
       counts.set(item.room, count);
     }
-    exhibitions.push({ id, name: title, listed, paintings });
+    exhibitions.push({ ...metadata, paintings });
   }
   return { ok: true, gallery: { ...gallery, exhibitions } };
 }

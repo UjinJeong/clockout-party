@@ -107,6 +107,8 @@ async function run() {
     const line = document.querySelector('.invite-line');
     if (exhibition && line) {
       line.textContent = exhibition.name;
+      const author = document.querySelector('.invite-from');
+      if (exhibition.artist && author) author.textContent = exhibition.artist;
       document.title = `${exhibition.name} · 퇴근 파티`;
       $('start-form').querySelector('button[type="submit"]')!.textContent = '전시 둘러보기';
     } else if (exhibitionMissing && line) {
