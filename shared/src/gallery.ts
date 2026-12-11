@@ -15,7 +15,10 @@ export const HALL_COLORS = {
   plum: '#4b2c4a', ochre: '#6a5226', slate: '#3b4650', umber: '#4e3426',
   ivory: '#e0d8c7', sand: '#bca987',
 } as const;
-export type HallColor = keyof typeof HALL_COLORS;
+export type HallColor = keyof typeof HALL_COLORS | `#${string}`;
+export function hallColorHex(color: HallColor): string {
+  return HALL_COLORS[color as keyof typeof HALL_COLORS] ?? color;
+}
 /** How the paintings on a hall's walls quietly move. */
 export const HALL_MOTIONS = {
   wind: { label: '바람 (위쪽이 살랑)', sway: 0.007, breath: 0, ripple: 0, sheen: 0.02 },
@@ -133,9 +136,9 @@ function checkHalls(raw: unknown): { ok: true; halls: Hall[] } | { ok: false; er
     if (!name) return { ok: false, error: `${n + 1}번째 관: 이름이 비어 있어요.` };
     if (name.length > HALL_LIMITS.name) return { ok: false, error: `${where}: 관 이름은 ${HALL_LIMITS.name}자까지예요.` };
     if (halls.some(h => h.name === name)) return { ok: false, error: `${where}: 같은 이름의 관이 이미 있어요.` };
-    if (typeof o.color !== 'string' || !(o.color in HALL_COLORS)) return { ok: false, error: `${where}: 벽 색을 골라 주세요.` };
+    if (typeof o.color !== 'string' || (!Object.hasOwn(HALL_COLORS, o.color) && !/^#[\da-f]{6}$/i.test(o.color))) return { ok: false, error: `${where}: 벽 색을 골라 주세요.` };
     if (typeof o.motion !== 'string' || !(o.motion in HALL_MOTIONS)) return { ok: false, error: `${where}: 그림 움직임을 골라 주세요.` };
-    halls.push({ id: o.id, name, color: o.color as HallColor, motion: o.motion as HallMotion, note: text(o.note, HALL_LIMITS.note).replace(/\s+/g, ' ') });
+    halls.push({ id: o.id, name, color: o.color.toLowerCase() as HallColor, motion: o.motion as HallMotion, note: text(o.note, HALL_LIMITS.note).replace(/\s+/g, ' ') });
   }
   return { ok: true, halls };
 }

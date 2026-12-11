@@ -1,5 +1,5 @@
 import { exhibitionArt, exhibitionHalls, exhibitionLayout } from '../exhibition';
-import { HALL_COLORS, type GalleryItem, type Slot } from '@party/shared';
+import { hallColorHex, type GalleryItem, type Slot } from '@party/shared';
 export type { Slot } from '@party/shared';
 
 /**
@@ -43,7 +43,7 @@ export const wallSrc = (a: Artwork) => a.wall ?? `art/wall/${pad(a.i)}.jpg`;
 /** Name, wall colour and intro of each room: the lobby, then the halls from the gallery file. */
 export const ROOM_INFO: Record<string, { name: string; color: string; note: string }> = {
   lobby: { name: '로비', color: '#3d2c24', note: '와인 한 잔 받아 들고 천천히 둘러보세요.' },
-  ...Object.fromEntries(exhibitionHalls.map(h => [h.id, { name: h.name, color: HALL_COLORS[h.color], note: h.note }])),
+  ...Object.fromEntries(exhibitionHalls.map(h => [h.id, { name: h.name, color: hallColorHex(h.color), note: h.note }])),
 };
 
 /** Where a hall's paintings hang, in hanging order (from the shared layout). */

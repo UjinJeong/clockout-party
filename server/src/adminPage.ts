@@ -43,7 +43,6 @@ nav.tabs{display:flex;gap:6px}nav.tabs button{background:none;border:1px solid #
 nav.tabs button[aria-selected="true"]{background:var(--plate);color:var(--ink);border-color:var(--plate)}
 #tab-gallery{padding-bottom:90px}
 #board th,#board button{white-space:nowrap}#board td:nth-child(3){font-size:12.5px;min-width:72px}#board td:nth-child(2){min-width:110px}
-.groom h2 small{font:500 13px var(--sans);color:var(--ink-2);margin-left:6px}
 .gcard{display:grid;grid-template-columns:72px 1fr auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #e3d6bd}
 .gcard.off{opacity:.55}.gcard img{width:72px;height:56px;object-fit:cover;background:#d9ccb2;border-radius:2px}
 .gtext{min-width:0}.gtext .badge{margin-left:4px}.gtext .gdesc{display:block;font-size:13px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -66,18 +65,25 @@ canvas.mprev{width:100%;max-width:520px;border:1px solid #e3d6bd;cursor:crosshai
 .gfields .two{display:grid;grid-template-columns:2fr 1fr;gap:8px}.gfields details{border-top:1px dashed #d6c7aa;padding-top:6px}.gfields summary{cursor:pointer;font-size:13.5px}
 button.add{margin-top:10px;background:none;border:1px dashed #b9a682;color:var(--ink);border-radius:3px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer}button.add:disabled{opacity:.45;cursor:default}
 .danger-lite{color:#a33a2c;border-color:#d9a79f}
-.ghalls{background:#f3ead8;border:1px solid #e3d6bd;padding:4px 14px 14px;margin-bottom:18px}.ghalls h2 small{font:500 13px var(--sans);color:var(--ink-2);margin-left:6px}
- .exhibition-editor{display:grid;gap:10px;margin-top:12px}.exhibition-editor input:not([type=checkbox]),[data-exhibition-picker]{font:inherit;padding:4px 6px;max-width:100%}
-.ghall{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #e3d6bd}
-.ghall .sw{width:28px;height:28px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
-.hedit{grid-template-columns:1fr}.swatches{display:flex;gap:6px;flex-wrap:wrap}
-.swatch{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}.swatch.on{border-color:var(--ink);outline:2px solid var(--gilt)}
+.exhibition-header,.hall-nav,.hall-panel{background:var(--plate);border:1px solid #d6c7aa;border-radius:6px;padding:16px}
+.exhibition-header{margin-bottom:16px;padding:20px}.exhibition-header h2{font-size:clamp(27px,4vw,38px);line-height:1.2;margin:4px 0 8px;overflow-wrap:anywhere}.exhibition-header>.note{max-width:68ch}
+.exhibition-header>label{display:inline-block;margin-top:12px}.exhibition-editor{display:grid;gap:10px;margin-top:12px}.exhibition-editor input:not([type=checkbox]),[data-exhibition-picker]{font:inherit;padding:4px 6px;max-width:100%}
+.hall-workspace{display:grid;grid-template-columns:minmax(175px,230px) minmax(0,1fr);gap:16px;align-items:start}.hall-nav h3,.hall-heading h3,.hall-heading h4{margin:0;color:var(--ink)}.hall-nav ul{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:5px}
+.hall-choice{width:100%;display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:8px;padding:9px;text-align:left;font:inherit;border:1px solid #d6c7aa;border-radius:4px;cursor:pointer;background:#faf4e8;color:var(--ink)}
+.hall-choice span{overflow-wrap:anywhere}.hall-choice small{white-space:nowrap}.hall-choice[aria-pressed=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}.hall-chip{width:18px;height:18px;border-radius:4px;border:1px solid #968568}
+.hall-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.hall-heading h3{font-size:24px}.hall-heading h4{font-size:18px}.hall-heading h4 small{font:500 13px var(--sans);color:var(--ink-2);margin-left:4px}
+.hall-settings{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;margin-top:12px;padding:12px;background:#faf4e8;border:1px solid #e3d6bd;border-radius:4px}.hall-colors{margin:0;min-width:0;border:1px solid #d6c7aa;border-radius:4px;padding:8px;font-size:13px}
+.wall-preview{height:96px;border:1px solid #968568;border-radius:3px;display:grid;place-items:center}.wall-preview img,.wall-sample{display:block;max-width:75%;height:66px;background:#f4ebd8;border:4px solid #a17a44;box-shadow:0 2px 6px #31201390;object-fit:contain}.wall-sample{width:68px}
+.custom-color{display:inline-flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer}.custom-color input{width:44px;height:32px;padding:2px;cursor:pointer}.hall-colors output{font:12px var(--sans);color:var(--ink-2)}
+.swatches{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.swatch{width:28px;height:28px;border-radius:50%;border:1px solid #968568;cursor:pointer}.swatch[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+.hall-works-heading{margin:18px 0 8px}.hall-upload{background:var(--wine);color:#fff;border:0;border-radius:4px;padding:8px 12px;font:inherit;cursor:pointer}.hall-upload:disabled{opacity:.5;cursor:default}
+@media(max-width:760px){.hall-workspace,.hall-settings{grid-template-columns:1fr}.hall-nav ul{grid-template-columns:repeat(auto-fit,minmax(min(156px,100%),1fr))}}
 .gbtns .mini:disabled{opacity:.4;cursor:default}
 .gbar{position:fixed;left:0;right:0;bottom:0;background:var(--night);color:var(--plate);display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px max(16px,env(safe-area-inset-left));flex-wrap:wrap;z-index:5}
 .gbar #gcount{margin-right:auto;font-size:14px}.gbar #gmsg{font-size:13px}.gbar #gmsg.ok{color:#bfe3c4}.gbar #gmsg.bad{color:#ffb4a8}.gbar a{color:#ffd98a}
 .gbar button{font:inherit;font-size:14px;border-radius:3px;padding:7px 14px;cursor:pointer;border:1px solid #6b5a52}
 .gbar .save{background:var(--gilt);color:var(--ink);border-color:var(--gilt);font-weight:600}.gbar .ghost{background:none;color:var(--plate)}.gbar button:disabled{opacity:.4;cursor:default}
-@media (max-width:760px){.geditor{grid-template-columns:1fr}.gcard{grid-template-columns:56px 1fr}.ghall{grid-template-columns:28px 1fr}.gbtns{grid-column:1/-1;justify-content:flex-start}.gfields .two{grid-template-columns:1fr}}
+@media (max-width:760px){.geditor{grid-template-columns:1fr}.gcard{grid-template-columns:56px 1fr}.gbtns{grid-column:1/-1;justify-content:flex-start}.gfields .two{grid-template-columns:1fr}}
 </style></head><body>
 <header><h1>파티 관리</h1><nav class="tabs"><button type="button" data-tab="stats" aria-selected="true">📊 현황</button><button type="button" data-tab="gallery" aria-selected="false">🖼️ 전시장</button><button type="button" data-tab="board" aria-selected="false">📝 방명록</button></nav><p id="updated">불러오는 중</p></header>
 <main id="tab-gallery" hidden><div id="gallery"></div></main>

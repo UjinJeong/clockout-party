@@ -59,8 +59,8 @@ describe('exhibition links', () => {
   it('uses the artist exhibition’s own artwork, docent answers and wall colors', async () => {
     vi.resetModules();
     vi.stubGlobal('location', { search: '?exhibition=artist' });
-    const { GALLERY: gallery, HALL_COLORS } = await import('@party/shared');
-    const hall = { ...gallery.halls[0], color: 'ivory' as const };
+    const { GALLERY: gallery } = await import('@party/shared');
+    const hall = { ...gallery.halls[0], color: '#6392a6' as const };
     const work = { ...gallery.items[0], i: 101, room: hall.id, title: '새 작가의 작품', answers: ['작가의 설명'] };
     const previous = gallery.exhibitions;
     gallery.exhibitions = [
@@ -72,7 +72,7 @@ describe('exhibition links', () => {
       const { ROOM_INFO: roomInfo } = await import('../src/world/art');
       const { ANSWERS } = await import('../src/living/answers');
       expect(exhibitionArt).toEqual([work]);
-      expect(roomInfo[hall.id].color).toBe(HALL_COLORS.ivory);
+      expect(roomInfo[hall.id].color).toBe(hall.color);
       expect(exhibitionLayout.spans[1].slots).toHaveLength(1);
       expect(ANSWERS[work.i]).toEqual(work.answers);
       expect(listedExhibitions.map(entry => entry.id)).toEqual(['artist']);

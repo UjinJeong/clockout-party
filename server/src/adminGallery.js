@@ -31,7 +31,8 @@
       : baseCatalog;
     ({ halls, items } = activeCatalog);
     ({ halls: baseHalls, items: base } = saved);
-    open = openHall = null;
+    open = null;
+    if (!halls.some(hall => hall.id === selectedHall)) selectedHall = halls[0]?.id;
     motion.clear();
   }
 
@@ -53,7 +54,7 @@
   /** [id, name, most paintings] for each hall, in building order */
   const rooms = () => halls.map(h => [h.id, h.name, OPT.hallMax]);
   const holds = id => items.filter(x => x.room === id).length;   // every painting, taken down ones too
-  let openHall = null;        // the hall being edited
+  let selectedHall = null;
   const shown = room => items.filter(x => x.room === room && !x.hidden).length;
   const slots = () => OPT.hallMax;
   const thumbOf = it => {
@@ -86,14 +87,7 @@
   function render() {
     const parts = [];
     if (!canSave) parts.push('<div class="err">지금은 <b>보기만</b> 할 수 있어요. 저장하려면 Render의 환경 변수에 <code>GITHUB_TOKEN</code>을 넣어 주세요.</div>');
-    parts.push('<p class="note">저장하면 GitHub에 기록되고, 2~5분 뒤 사이트에 반영돼요. 새로 올린 그림은 🪄 자동으로 읽어서 움직일 곳(하늘·물의 흐름, 잎의 살랑임, 반짝임, 입체)을 찾아요. 찾지 못하면 움직임 없이 걸려요.</p>');
-    parts.push(exhibitionsSection(), hallsSection());
-    for (const [room, name, max] of rooms()) {
-      const list = items.filter(x => x.room === room);
-      parts.push('<section class="groom"><h2>' + esc(name) + ' <small>걸린 그림 ' + shown(room) + ' / ' + max + '</small></h2>');
-      parts.push(list.map(card).join('') || '<p class="empty">이 전시실에는 그림이 없어요.</p>');
-      parts.push('<button class="add" data-add="' + room + '"' + (shown(room) >= max ? ' disabled title="벽이 꽉 찼어요. 다른 그림을 내리면 걸 수 있어요."' : '') + '>' + (selectedExhibition ? '＋ 사진 여러 장 올리기' : '＋ 새 그림 걸기') + '</button></section>');
-    }
+    parts.push(exhibitionsSection(), '<div class="hall-workspace">', hallsSection(), hallPanel(), '</div>');
     box.innerHTML = parts.join('');
     for (const c of box.querySelectorAll('canvas[data-brush]')) drawPreview(c, motion.get(+c.dataset.brush));
     for (const img of box.querySelectorAll('img[data-fb]')) img.addEventListener('error', () => { if (img.dataset.fb && img.src !== img.dataset.fb) img.src = img.dataset.fb; }, { once: true });
@@ -103,9 +97,10 @@
   function exhibitionsSection() {
     const exhibition = selectedEntry();
     const options = exhibitions.map(entry => '<option value="' + esc(entry.id) + '"' + (entry === exhibition ? ' selected' : '') + '>' + esc(entry.name) + '</option>').join('');
-    const toolbar = '<section class="ghalls"><h2>전시별 링크</h2>'
+    const toolbar = '<section class="exhibition-header"><p class="note">편집 중인 전시</p>'
+      + '<h2 data-current-exhibition>' + esc(exhibition?.name || '기본 전시') + '</h2>'
       + '<p class="note">기본 전시와 작가별 전시는 작품과 관을 각각 관리해요. 저장한 사진은 공개 서버에 올라가요. 공개 목록에 표시하지 않아도 링크가 있으면 둘러볼 수 있어요.</p>'
-      + '<label>편집할 전시 <select data-exhibition-picker><option value="">기본 전시</option>' + options + '</select></label> '
+      + '<label>전시 바꾸기 <select data-exhibition-picker><option value="">기본 전시</option>' + options + '</select></label> '
       + '<button class="mini" data-exhibition-new' + (exhibitions.length >= 50 ? ' disabled' : '') + '>새 전시</button>';
     if (!exhibition) return toolbar + '</section>';
 
@@ -136,36 +131,65 @@
     }
   }
 
-  // ---- 🏛️ the halls ----
+  const wallHex = color => OPT.colors[color] ?? color;
+
   function hallsSection() {
-    const out = ['<section class="ghalls"><h2>🏛️ 관 <small>' + halls.length + ' / ' + OPT.maxHalls + '개 · 관마다 그림 ' + OPT.hallMax + '점까지</small></h2>',
-      '<p class="note">관은 그림 분위기의 묶음이에요. 이름 · 벽 색 · 그림 움직임 · 소개 한 줄로 분위기를 정해요. 순서대로 로비 뒤에 이어져요. 그림이 6점 이상이면 관이 조금 넓어져요.</p>'];
-    for (const h of halls) {
-      const was = baseHalls.find(b => b.id === h.id), n = shown(h.id), all = holds(h.id), full = n >= OPT.hallMax;
-      const badge = !was ? '<span class="badge open">새 관</span>' : JSON.stringify(was) !== JSON.stringify(h) ? '<span class="badge gold">고침</span>' : '';
-      out.push('<div class="ghall">'
-        + '<span class="sw" style="background:' + esc(OPT.colors[h.color] || '#444') + '"></span>'
-        + '<div class="gtext"><b>' + esc(h.name) + '</b> ' + badge + '<span class="gdesc">걸린 그림 ' + n + ' / ' + OPT.hallMax + (all > n ? ' · 내린 그림 ' + (all - n) : '') + (h.note ? ' · ' + esc(h.note) : '') + '</span></div>'
-        + '<div class="gbtns">'
-        + '<button class="mini" data-hup="' + h.id + '" title="앞으로">↑</button><button class="mini" data-hdown="' + h.id + '" title="뒤로">↓</button>'
-        + (full ? '<button class="mini" data-hcopy="' + h.id + '" title="같은 분위기의 관을 바로 뒤에 만들어요"' + (halls.length >= OPT.maxHalls ? ' disabled' : '') + '>' + esc(nextName(h.name)) + ' 만들기</button>' : '')
-        + '<button class="mini edit" data-hedit="' + h.id + '">' + (openHall === h.id ? '닫기' : '고치기') + '</button>'
-        + '<button class="mini danger-lite" data-hdel="' + h.id + '"' + (all || halls.length <= 1 ? ' disabled title="' + (all ? '그림 ' + all + '점을 다른 관으로 옮기거나 지운 뒤 지울 수 있어요' : '관이 하나는 있어야 해요') + '"' : '') + '>지우기</button>'
-        + '</div></div>');
-      if (openHall === h.id) out.push(hallEditor(h));
-    }
-    out.push('<button class="add" data-hnew="1"' + (halls.length >= OPT.maxHalls ? ' disabled title="관은 ' + OPT.maxHalls + '개까지예요"' : '') + '>＋ 새 관</button></section>');
-    return out.join('');
+    const links = halls.map(h => '<li><button type="button" class="hall-choice" data-select-hall="' + h.id + '" aria-pressed="' + (h.id === selectedHall) + '">'
+      + '<span class="hall-chip" data-hall-chip="' + h.id + '" style="background:' + esc(wallHex(h.color)) + '"></span>'
+      + '<span data-hall-label="' + h.id + '">' + esc(h.name) + '</span><small>' + shown(h.id) + ' / ' + OPT.hallMax + '점</small>'
+      + '</button></li>').join('');
+    return '<nav class="hall-nav" aria-label="전시관 선택"><h3>전시관</h3><ul>' + links + '</ul>'
+      + '<button type="button" class="add" data-hnew="1"' + (halls.length >= OPT.maxHalls ? ' disabled' : '') + '>＋ 새 전시관</button></nav>';
   }
-  function hallEditor(h) {
-    return '<div class="geditor hedit" data-hall="' + h.id + '"><div class="gfields">'
+
+  function hallPanel() {
+    const hall = hallBy(selectedHall);
+    if (!hall) return '';
+    const { id, name } = hall;
+    const index = halls.indexOf(hall);
+    const count = shown(id);
+    const full = count >= OPT.hallMax;
+    const cannotDelete = holds(id) || halls.length <= 1;
+    const list = items.filter(item => item.room === id);
+    return '<section class="hall-panel" aria-labelledby="hall-heading">'
+      + '<div class="hall-heading"><h3 id="hall-heading">' + esc(name) + '</h3><div class="gbtns">'
+      + '<button class="mini" data-hup="' + id + '"' + (index === 0 ? ' disabled' : '') + '>앞으로</button>'
+      + '<button class="mini" data-hdown="' + id + '"' + (index === halls.length - 1 ? ' disabled' : '') + '>뒤로</button>'
+      + (full && halls.length < OPT.maxHalls ? '<button class="mini" data-hcopy="' + id + '">' + esc(nextName(name)) + ' 만들기</button>' : '')
+      + '<button class="mini danger-lite" data-hdel="' + id + '"' + (cannotDelete ? ' disabled title="작품이 없는 전시관만 지울 수 있고 최소 한 관이 필요해요."' : '') + '>관 삭제</button></div></div>'
+      + hallEditor(hall, list.find(item => !item.hidden))
+      + '<div class="hall-heading hall-works-heading"><h4>작품 <small>' + count + ' / ' + OPT.hallMax + '점 전시 중</small></h4>'
+      + '<button type="button" class="hall-upload" data-add="' + id + '"' + (full ? ' disabled title="벽이 꽉 찼어요. 다른 그림을 내리면 걸 수 있어요."' : '') + '>'
+      + (selectedExhibition ? '＋ 사진 여러 장 올리기' : '＋ 새 그림 걸기') + '</button></div>'
+      + (list.map(card).join('') || '<p class="empty">이 전시관에 등록된 작품이 없어요.</p>') + '</section>';
+  }
+
+  function hallEditor(h, sample) {
+    const hex = wallHex(h.color);
+    return '<div class="hedit hall-settings" data-hall="' + h.id + '"><div class="gfields">'
       + '<label><span>관 이름</span><input data-h="name" maxlength="' + OPT.nameMax + '" value="' + esc(h.name) + '"></label>'
-      // not a <label>: a label would pass every click on to its first colour button
-      + '<div class="lab"><span>벽 색</span><span class="swatches">' + Object.entries(OPT.colors).map(([k, c]) => '<button type="button" class="swatch' + (k === h.color ? ' on' : '') + '" data-hcolor="' + k + '" title="' + k + '" style="background:' + esc(c) + '"></button>').join('') + '</span></div>'
       + '<label><span>벽에 걸린 그림의 움직임</span><select data-h="motion">' + Object.entries(OPT.motions).map(([k, l]) => '<option value="' + k + '"' + (k === h.motion ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>'
-      + '<label><span>소개 한 줄 (관 입구와 살아난 그림 화면에 나와요)</span><input data-h="note" maxlength="' + OPT.noteMax + '" value="' + esc(h.note) + '"></label>'
-      + '</div></div>';
+      + '<label><span>소개 한 줄</span><input data-h="note" maxlength="' + OPT.noteMax + '" value="' + esc(h.note) + '"></label></div>'
+      + '<fieldset class="hall-colors"><legend>벽 색</legend>'
+      + '<div class="wall-preview" data-wall-preview style="background:' + esc(hex) + '" role="img" aria-label="벽 색 미리보기">'
+      + (sample ? '<img src="' + esc(thumbOf(sample)) + '" data-fb="' + esc(fallback(sample)) + '" alt="">' : '<span class="wall-sample" aria-hidden="true"></span>')
+      + '</div><label class="custom-color">색상 팔레트 <input type="color" data-wall-color value="' + esc(hex) + '"></label> <output data-wall-hex>' + esc(hex) + '</output>'
+      + '<div class="swatches" aria-label="기본 색상">' + Object.entries(OPT.colors).map(([k, c]) => '<button type="button" class="swatch" aria-pressed="' + (k === h.color) + '" aria-label="벽 색 ' + c + '" data-hcolor="' + k + '" title="' + c + '" style="background:' + c + '"></button>').join('') + '</div></fieldset></div>';
   }
+
+  function setWallColor(hall, color) {
+    hall.color = color;
+    const hex = wallHex(color);
+    box.querySelector('[data-wall-preview]').style.backgroundColor = hex;
+    box.querySelector('[data-wall-color]').value = hex;
+    box.querySelector('[data-wall-hex]').textContent = hex;
+    box.querySelector('[data-hall-chip="' + hall.id + '"]').style.backgroundColor = hex;
+    for (const swatch of box.querySelectorAll('[data-hcolor]')) {
+      swatch.setAttribute('aria-pressed', String(swatch.dataset.hcolor === color));
+    }
+    bar();
+  }
+
   /** "연못관" → "연못관 Ⅱ", "연못관 Ⅱ" → "연못관 Ⅲ" (the first free one). */
   function nextName(name) {
     const stem = name.replace(/\s*[ⅡⅢⅣⅤⅥⅦⅧⅨⅩ]$/, '');
@@ -504,20 +528,26 @@
       return;
     } else if (d.hup) moveHall(d.hup, -1);
     else if (d.hdown) moveHall(d.hdown, 1);
-    else if (d.hedit) openHall = openHall === d.hedit ? null : d.hedit;
-    else if (d.hcolor) { hallBy(b.closest('.hedit').dataset.hall).color = d.hcolor; }
+    else if (d.selectHall) {
+      selectedHall = d.selectHall;
+      open = null;
+      render();
+      box.querySelector('[data-select-hall="' + selectedHall + '"]').focus();
+      return;
+    }
+    else if (d.hcolor) { setWallColor(hallBy(selectedHall), d.hcolor); return; }
     else if (d.hnew) {
       const used = new Set(halls.map(h => h.color)), color = Object.keys(OPT.colors).find(k => !used.has(k)) || Object.keys(OPT.colors)[0];
       let name = '새 관', k = 2; while (halls.some(h => h.name === name)) name = '새 관 ' + k++;
       const h = { id: newId(), name, color, motion: 'still', note: '' };
-      halls.push(h); openHall = h.id;
+      halls.push(h); selectedHall = h.id;
     } else if (d.hcopy) {
       const src = hallBy(d.hcopy), h = { ...src, id: newId(), name: nextName(src.name) };
-      halls.splice(halls.indexOf(src) + 1, 0, h); openHall = h.id;
+      halls.splice(halls.indexOf(src) + 1, 0, h); selectedHall = h.id;
     } else if (d.hdel) {
       if (holds(d.hdel) || halls.length <= 1) return;
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = '정말 지울까요?'; setTimeout(() => { if (b.isConnected) { b.dataset.armed = ''; b.textContent = '지우기'; } }, 3000); return; }
-      halls = halls.filter(h => h.id !== d.hdel); if (openHall === d.hdel) openHall = null;
+      halls = halls.filter(h => h.id !== d.hdel); if (selectedHall === d.hdel) selectedHall = halls[0].id;
     }
     else if (d.up) move(d.up, -1);
     else if (d.down) move(d.down, 1);
@@ -596,7 +626,7 @@
     if (t.dataset.f === 'room') {
       const it = byId(t.closest('.geditor').dataset.for);
       if (!it.hidden && shown(t.value) >= slots(t.value)) { alert(rooms().find(r => r[0] === t.value)[1] + '은 벽이 꽉 찼어요. 먼저 그림을 하나 내려 주세요.'); render(); return; }
-      it.room = t.value; items = items.filter(x => x !== it).concat(it); render();
+      it.room = t.value; items = items.filter(x => x !== it).concat(it); selectedHall = t.value; render();
     }
   });
   box.addEventListener('input', e => {
@@ -613,16 +643,22 @@
       const exhibition = selectedEntry();
       exhibition.name = t.value;
       box.querySelector('[data-exhibition-picker]').selectedOptions[0].textContent = t.value;
+      box.querySelector('[data-current-exhibition]').textContent = t.value || '새 전시';
       bar();
       return;
     }
+    if ('wallColor' in t.dataset) { setWallColor(hallBy(selectedHall), t.value); return; }
     const hed = t.closest('.hedit');
     if (hed) {
       const h = hallBy(hed.dataset.hall);
       if (t.dataset.h === 'name' || t.dataset.h === 'note') h[t.dataset.h] = t.value;
       if (t.dataset.h === 'motion') h.motion = t.value;
-      // the name shows in the row above and in every room picker
-      if (t.dataset.h === 'name') { const row = hed.previousElementSibling.querySelector('.gtext b'); if (row) row.textContent = t.value; }
+      // Keep the panel and its navigation label in sync without replacing the focused input.
+      if (t.dataset.h === 'name') {
+        const label = t.value || '이름 없는 관';
+        $('hall-heading').textContent = label;
+        box.querySelector('[data-hall-label="' + h.id + '"]').textContent = label;
+      }
       bar(); return;
     }
     if (t.dataset.prompt) { byId(t.dataset.prompt).prompt = t.value; bar(); return; }

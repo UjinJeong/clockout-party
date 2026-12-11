@@ -68,7 +68,7 @@ describe('saving the gallery to GitHub', () => {
     const gh = fakeGitHub();
     const store = createGalleryStore({ token: 'good-token', repo: 'me/party', fetch: gh.fetch });
     const { gallery, version } = await store.load();
-    const hall = { ...gallery.halls[0], color: 'navy' };
+    const hall = { ...gallery.halls[0], color: '#6392A6' };
     const picture = { ...gallery.items[0], image: 'gallery/artist.jpg', wall: 'gallery/artist-wall.jpg', thumb: 'gallery/artist-thumb.jpg' };
     const exhibitions = [
       { id: 'artist', name: '작가 전시', listed: true, catalog: { halls: [hall], items: [picture] } },
@@ -76,7 +76,9 @@ describe('saving the gallery to GitHub', () => {
     ];
     const uploads = [picture.image, picture.wall, picture.thumb].map(path => ({ path, data: JPEG }));
     expect((await store.save({ ...gallery, exhibitions }, uploads, version)).ok).toBe(true);
-    expect((await store.load()).gallery).toEqual({ ...gallery, exhibitions });
+    const artistExhibition = { ...exhibitions[0], catalog: { ...exhibitions[0].catalog, halls: [{ ...hall, color: '#6392a6' }] } };
+    const draftExhibition = { ...exhibitions[1], catalog: { ...exhibitions[1].catalog, halls: [{ ...hall, color: '#6392a6' }] } };
+    expect((await store.load()).gallery).toEqual({ ...gallery, exhibitions: [artistExhibition, draftExhibition] });
     expect(gh.files.has('client/public/gallery/artist.jpg')).toBe(true);
     expect(await store.save({ ...gallery, exhibitions: [{ ...exhibitions[1], listed: true }] }, [], undefined)).toMatchObject({ ok: false, status: 400 });
   });
