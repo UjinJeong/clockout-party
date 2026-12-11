@@ -1,12 +1,15 @@
+import { exhibitionLayout as GALLERY_LAYOUT } from '../exhibition';
 import * as THREE from 'three';
 import type { WorldParts } from './world';
-import { BAR, DOOR_HALF, GALLERY_LAYOUT, ROOM_D, WORLD } from '@party/shared';
+import { BAR, DOOR_HALF, ROOM_D } from '@party/shared';
 import { livingCanvas, tickLivingWall } from './livingWall';
 import { between, fadeBetween, type FadingWall } from './walls';
 import { ART, ROOM_INFO, hangY, slotsFor, wallSize, wallSrc, type Artwork, type Slot } from './art';
 import { fabric, parquet, runner, textPlate } from './textures';
 import { SkyPainter, skyAt, type SkyState } from './sky';
 import { buildDecor } from './decor';
+
+const WORLD = GALLERY_LAYOUT.bounds;
 
 const H = 4.2;      // full wall height
 const LOW = 1.0;    // cut-away wall height near the camera

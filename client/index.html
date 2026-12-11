@@ -23,6 +23,13 @@
       <h1 class="invite-title">퇴근 파티</h1>
       <p class="invite-line">전시장 파티에 초대합니다</p>
       <p class="invite-note">퇴근하고 힘 빠진 채로 오셔도 돼요.<br />말 안 해도 괜찮은 파티예요.</p>
+      <div id="exhibition-navigation" class="exhibition-navigation" hidden>
+        <details id="exhibition-picker" hidden>
+          <summary>다른 전시 보기</summary>
+          <ul id="exhibition-links"></ul>
+        </details>
+        <a id="exhibition-home" href="/" hidden>기본 전시로 돌아가기</a>
+      </div>
       <form id="start-form" class="invite-form" autocomplete="off">
         <label class="field">
           <span>이름표에 쓸 이름</span>

@@ -1,4 +1,5 @@
-import { GALLERY, GALLERY_LAYOUT, HALL_COLORS, type GalleryItem, type Slot } from '@party/shared';
+import { exhibitionArt, exhibitionHalls, exhibitionLayout } from '../exhibition';
+import { HALL_COLORS, type GalleryItem, type Slot } from '@party/shared';
 export type { Slot } from '@party/shared';
 
 /**
@@ -6,8 +7,7 @@ export type { Slot } from '@party/shared';
  * Taken-down ones are left out here; order is hanging order.
  */
 export type Artwork = GalleryItem;
-export const ALL_ART = GALLERY.items as Artwork[];
-export const ART = ALL_ART.filter(a => !a.hidden);
+export const ART = exhibitionArt;
 
 /**
  * Paintings hang at sizes that follow their images: a 1800-pixel-wide picture
@@ -43,8 +43,8 @@ export const wallSrc = (a: Artwork) => a.wall ?? `art/wall/${pad(a.i)}.jpg`;
 /** Name, wall colour and intro of each room: the lobby, then the halls from the gallery file. */
 export const ROOM_INFO: Record<string, { name: string; color: string; note: string }> = {
   lobby: { name: '로비', color: '#3d2c24', note: '와인 한 잔 받아 들고 천천히 둘러보세요.' },
-  ...Object.fromEntries(GALLERY.halls.map(h => [h.id, { name: h.name, color: HALL_COLORS[h.color], note: h.note }])),
+  ...Object.fromEntries(exhibitionHalls.map(h => [h.id, { name: h.name, color: HALL_COLORS[h.color], note: h.note }])),
 };
 
 /** Where a hall's paintings hang, in hanging order (from the shared layout). */
-export const slotsFor = (hallId: string): Slot[] => GALLERY_LAYOUT.spans.find(s => s.hall?.id === hallId)?.slots ?? [];
+export const slotsFor = (hallId: string): Slot[] => exhibitionLayout.spans.find(s => s.hall?.id === hallId)?.slots ?? [];

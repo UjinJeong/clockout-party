@@ -72,7 +72,14 @@ export interface GalleryItem {
   hidden?: boolean;
 }
 
-export interface Gallery { halls: Hall[]; items: GalleryItem[] }
+export interface Exhibition {
+  id: string;
+  name: string;
+  listed: boolean;
+  paintings: number[];
+}
+
+export interface Gallery { halls: Hall[]; items: GalleryItem[]; exhibitions?: Exhibition[] }
 /** How many paintings a hall shows (taken-down ones don't count). */
 export const shownIn = (g: Gallery, hallId: string) => g.items.filter(x => x.room === hallId && !x.hidden).length;
 
@@ -187,7 +194,29 @@ export function checkGallery(input: unknown): { ok: true; gallery: Gallery } | {
     const shown = shownIn(gallery, h.id);
     if (shown > HALL_MAX) return { ok: false, error: `${h.name}에는 그림을 ${HALL_MAX}점까지 걸 수 있어요. (지금 ${shown}점) 같은 분위기의 관을 하나 더 만들어 나눠 걸어 주세요.` };
   }
-  return { ok: true, gallery };
+  if (o.exhibitions === undefined) return { ok: true, gallery };
+  if (!Array.isArray(o.exhibitions) || o.exhibitions.length > 50) return { ok: false, error: '전시는 50개까지 만들 수 있어요.' };
+  const exhibitions: Exhibition[] = [];
+  for (const rawExhibition of o.exhibitions) {
+    const { id, name, listed, paintings } = (rawExhibition ?? {}) as Record<string, unknown>;
+    const title = text(name, LIMITS.title);
+    if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) || exhibitions.some(e => e.id === id) || !title || typeof listed !== 'boolean') {
+      return { ok: false, error: '전시 이름이나 링크 설정을 확인해 주세요.' };
+    }
+    if (!Array.isArray(paintings) || !paintings.length || new Set(paintings).size !== paintings.length || !paintings.every(i => seen.has(i))) {
+      return { ok: false, error: `「${title}」에 걸 그림을 한 점 이상 골라 주세요. 삭제된 그림은 목록에서 빼 주세요.` };
+    }
+    const counts = new Map<string, number>();
+    const selected = new Set(paintings);
+    for (const item of items) {
+      if (!selected.has(item.i)) continue;
+      const count = (counts.get(item.room) ?? 0) + 1;
+      if (count > HALL_MAX) return { ok: false, error: `「${title}」의 한 관에는 그림을 ${HALL_MAX}점까지 걸 수 있어요.` };
+      counts.set(item.room, count);
+    }
+    exhibitions.push({ id, name: title, listed, paintings });
+  }
+  return { ok: true, gallery: { ...gallery, exhibitions } };
 }
 
 /** The gallery as built into this copy of the site. A broken file never stops the server: it falls back to the original halls. */

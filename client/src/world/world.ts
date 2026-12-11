@@ -1,3 +1,4 @@
+import { exhibitionLayout } from '../exhibition';
 import * as THREE from 'three';
 import { mapFor, type Theme, type WorldMap } from '@party/shared';
 import type { Painting } from './gallery';
@@ -50,7 +51,7 @@ export function buildWorld(theme: Theme, scene: THREE.Scene, renderer: THREE.Web
   const added = scene.children.filter(c => !before.has(c));
   return {
     ...parts,
-    map: mapFor(theme),
+    map: theme === 'gallery' ? exhibitionLayout.map : mapFor(theme),
     dispose() {
       for (const o of added) { o.removeFromParent(); freeDeep(o); }
       if (scene.background instanceof THREE.Texture) scene.background.dispose();

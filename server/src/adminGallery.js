@@ -12,12 +12,14 @@
   const box = $('gallery');
 
   let base = [], items = [], baseHalls = [], halls = [], version = '', canSave = false, repo = '', branch = 'main';
+  let baseExhibitions = [], exhibitions = [], selectedExhibition = null;
   const pics = new Map();     // path → { data (base64), url (preview) }
   const motion = new Map();   // painting id → what the 🪄 auto motion found (this visit only)
   let open = null;            // the id being edited
   let loaded = false, busy = false;
 
-  const changed = () => JSON.stringify(items) !== JSON.stringify(base) || JSON.stringify(halls) !== JSON.stringify(baseHalls);
+  const exhibitionsChanged = () => JSON.stringify(exhibitions) !== JSON.stringify(baseExhibitions);
+  const changed = () => exhibitionsChanged() || JSON.stringify(items) !== JSON.stringify(base) || JSON.stringify(halls) !== JSON.stringify(baseHalls);
   /** [id, name, most paintings] for each hall, in building order */
   const rooms = () => halls.map(h => [h.id, h.name, OPT.hallMax]);
   const holds = id => items.filter(x => x.room === id).length;   // every painting, taken down ones too
@@ -39,6 +41,8 @@
       const g = await r.json();
       if (!r.ok) throw new Error(g.error || '불러오지 못했어요.');
       base = g.gallery.items; items = structuredClone(base); baseHalls = g.gallery.halls; halls = structuredClone(baseHalls); if (g.options) OPT = g.options; openHall = null; version = g.version; canSave = g.canSave; repo = g.repo; branch = g.branch;
+      baseExhibitions = g.gallery.exhibitions ?? [];
+      exhibitions = structuredClone(baseExhibitions);
       pics.clear(); motion.clear(); open = null; loaded = true;
       render();
     } catch (e) { box.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
@@ -48,10 +52,10 @@
     const parts = [];
     if (!canSave) parts.push('<div class="err">지금은 <b>보기만</b> 할 수 있어요. 저장하려면 Render의 환경 변수에 <code>GITHUB_TOKEN</code>을 넣어 주세요.</div>');
     parts.push('<p class="note">저장하면 GitHub에 기록되고, 2~5분 뒤 사이트에 반영돼요. 새로 올린 그림은 🪄 자동으로 읽어서 움직일 곳(하늘·물의 흐름, 잎의 살랑임, 반짝임, 입체)을 찾아요. 찾지 못하면 움직임 없이 걸려요.</p>');
-    parts.push(hallsSection());
+    parts.push(exhibitionsSection(), hallsSection());
     for (const [room, name, max] of rooms()) {
       const list = items.filter(x => x.room === room);
-      parts.push('<section class="groom"><h2>' + name + ' <small>걸린 그림 ' + shown(room) + ' / ' + max + '</small></h2>');
+      parts.push('<section class="groom"><h2>' + esc(name) + ' <small>걸린 그림 ' + shown(room) + ' / ' + max + '</small></h2>');
       parts.push(list.map(card).join('') || '<p class="empty">이 전시실에는 그림이 없어요.</p>');
       parts.push('<button class="add" data-add="' + room + '"' + (shown(room) >= max ? ' disabled title="벽이 꽉 찼어요. 다른 그림을 내리면 걸 수 있어요."' : '') + '>＋ 새 그림 걸기</button></section>');
     }
@@ -59,6 +63,45 @@
     for (const c of box.querySelectorAll('canvas[data-brush]')) drawPreview(c, motion.get(+c.dataset.brush));
     for (const img of box.querySelectorAll('img[data-fb]')) img.addEventListener('error', () => { if (img.dataset.fb && img.src !== img.dataset.fb) img.src = img.dataset.fb; }, { once: true });
     bar();
+  }
+
+  function exhibitionsSection() {
+    const exhibition = exhibitions.find(entry => entry.id === selectedExhibition);
+    const options = exhibitions.map(entry => '<option value="' + esc(entry.id) + '"' + (entry === exhibition ? ' selected' : '') + '>' + esc(entry.name) + '</option>').join('');
+    const toolbar = '<section class="ghalls"><h2>전시별 링크</h2>'
+      + '<p class="note">기존 주소에서는 기본 전시가 열려요. 여기서 만든 링크로는 고른 작품을 혼자 둘러볼 수 있어요. 공개 목록에서 내린 전시도 링크를 가진 사람은 열 수 있어요.</p>'
+      + '<label>편집할 전시 <select data-exhibition-picker><option value="">전시 선택</option>' + options + '</select></label> '
+      + '<button class="mini" data-exhibition-new' + (exhibitions.length >= 50 ? ' disabled' : '') + '>새 전시</button>';
+    if (!exhibition) return toolbar + '</section>';
+
+    const saved = baseExhibitions.some(entry => entry.id === exhibition.id);
+    const groups = halls.map(hall => '<fieldset><legend>' + esc(hall.name) + '</legend>'
+      + items.filter(item => item.room === hall.id).map(item => '<label><input type="checkbox" data-exhibition-art="' + item.i + '"'
+        + (exhibition.paintings.includes(item.i) ? ' checked' : '') + '> ' + esc(item.title) + '</label>').join('') + '</fieldset>').join('');
+    return toolbar + '<div class="exhibition-editor">'
+      + '<label>전시 이름 <input data-exhibition-name maxlength="40" value="' + esc(exhibition.name) + '"></label>'
+      + '<label><input type="checkbox" data-exhibition-listed' + (exhibition.listed ? ' checked' : '') + '> 공개 목록에 표시</label>'
+      + '<div class="exhibition-works">' + groups + '</div>'
+      + '<div><button class="mini" data-exhibition-copy' + (saved ? '' : ' disabled') + '>링크 복사</button> '
+      + '<button class="mini danger-lite" data-exhibition-remove>전시 삭제</button></div>'
+      + '<p class="note" data-exhibition-status aria-live="polite">' + (saved ? '저장한 변경은 배포 후 링크에 반영돼요.' : '저장한 뒤 링크를 복사할 수 있어요.') + '</p></div></section>';
+  }
+
+  async function copyExhibitionLink(id) {
+    const url = new URL('/', location.origin);
+    url.searchParams.set('exhibition', id);
+    const status = box.querySelector('[data-exhibition-status]');
+    try {
+      await navigator.clipboard.writeText(url.href);
+      status.textContent = '링크를 복사했어요.';
+    } catch {
+      const field = document.createElement('input');
+      field.value = url.href;
+      field.readOnly = true;
+      field.setAttribute('aria-label', '전시 링크');
+      status.replaceChildren(field);
+      field.select();
+    }
   }
 
   // ---- 🏛️ the halls ----
@@ -166,9 +209,9 @@
   function bar() {
     const n = items.filter(it => { const b = base.find(x => x.i === it.i); return !b || JSON.stringify(b) !== JSON.stringify(it); }).length + base.filter(b => !items.some(x => x.i === b.i)).length;
     $('gbar').hidden = !loaded;
-    const moved = !n && changed(); // only the hanging order changed
+    const moved = !n && JSON.stringify(items) !== JSON.stringify(base); // only the hanging order changed
     const hc = hallChanges().length;
-    $('gcount').textContent = [hc ? '관 ' + hc + '곳' : '', n ? '그림 ' + n + '점' : ''].filter(Boolean).join(' · ') + (n || hc ? ' 바뀜' : moved ? '거는 순서가 바뀌었어요' : '바뀐 내용 없음');
+    $('gcount').textContent = (exhibitionsChanged() ? '전시 링크 설정 바뀜 · ' : '') + [hc ? '관 ' + hc + '곳' : '', n ? '그림 ' + n + '점' : ''].filter(Boolean).join(' · ') + (n || hc ? ' 바뀜' : moved ? '거는 순서가 바뀌었어요' : exhibitionsChanged() ? '저장 대기 중' : '바뀐 내용 없음');
     $('gsave').disabled = !changed() || !canSave || busy || busyMotion();
     $('gundo').disabled = !changed() || busy;
   }
@@ -363,7 +406,18 @@
   box.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b || busy) return;
     const d = b.dataset;
-    if (d.hup) moveHall(d.hup, -1);
+    if ('exhibitionNew' in d) {
+      const id = 'e-' + crypto.randomUUID().slice(0, 12);
+      exhibitions.push({ id, name: '새 전시', listed: false, paintings: [] });
+      selectedExhibition = id;
+    } else if ('exhibitionRemove' in d) {
+      if (!confirm('이 전시 링크를 삭제할까요? 그림은 그대로 남아요.')) return;
+      exhibitions = exhibitions.filter(entry => entry.id !== selectedExhibition);
+      selectedExhibition = null;
+    } else if ('exhibitionCopy' in d) {
+      await copyExhibitionLink(selectedExhibition);
+      return;
+    } else if (d.hup) moveHall(d.hup, -1);
     else if (d.hdown) moveHall(d.hdown, 1);
     else if (d.hedit) openHall = openHall === d.hedit ? null : d.hedit;
     else if (d.hcolor) { hallBy(b.closest('.hedit').dataset.hall).color = d.hcolor; }
@@ -391,6 +445,11 @@
     else if (d.forTool) { const m = motion.get(+d.forTool); if (d.tool) m.tool = d.tool; if (d.size) m.size = d.size; }
     else if (d.restore) { const it = byId(d.restore), was = base.find(x => x.i === it.i); delete it.image; delete it.orig; delete it.wall; delete it.thumb; delete it.mask; delete it.depth; delete it.fx; delete it.prompt; delete it.drift; motion.delete(it.i); if (was && !was.image) Object.assign(it, { w: was.w, h: was.h, how: was.how, hint: was.hint }); }
     else if (d.remove) {
+      const usedBy = exhibitions.filter(entry => entry.paintings.includes(+d.remove));
+      if (usedBy.length) {
+        alert('먼저 다음 전시에서 이 그림의 선택을 해제해 주세요. ' + usedBy.map(entry => entry.name).join(', '));
+        return;
+      }
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = '정말 지울까요?'; return; }
       items = items.filter(x => x.i !== +d.remove); open = null;
     } else if (d.add) {
@@ -410,6 +469,22 @@
   });
   box.addEventListener('change', async e => {
     const t = e.target;
+    if (busy) return;
+    if ('exhibitionPicker' in t.dataset) {
+      selectedExhibition = t.value || null;
+      render();
+      return;
+    }
+    if ('exhibitionListed' in t.dataset || 'exhibitionArt' in t.dataset) {
+      const exhibition = exhibitions.find(entry => entry.id === selectedExhibition);
+      if ('exhibitionListed' in t.dataset) exhibition.listed = t.checked;
+      else {
+        const id = +t.dataset.exhibitionArt;
+        exhibition.paintings = t.checked ? [...exhibition.paintings, id] : exhibition.paintings.filter(value => value !== id);
+      }
+      bar();
+      return;
+    }
     if (t.dataset.file) {
       const it = byId(t.dataset.file), file = t.files && t.files[0];
       if (!file) return;
@@ -475,27 +550,29 @@
 
   $('gundo').addEventListener('click', () => {
     if ($('gundo').dataset.armed !== '1') { $('gundo').dataset.armed = '1'; $('gundo').textContent = '정말 모두 되돌릴까요?'; setTimeout(() => { $('gundo').dataset.armed = ''; $('gundo').textContent = '모두 되돌리기'; }, 3000); return; }
-    items = structuredClone(base); halls = structuredClone(baseHalls); pics.clear(); motion.clear(); open = null; $('gundo').dataset.armed = ''; $('gundo').textContent = '모두 되돌리기'; render();
+    items = structuredClone(base); halls = structuredClone(baseHalls); exhibitions = structuredClone(baseExhibitions); pics.clear(); motion.clear(); open = null; $('gundo').dataset.armed = ''; $('gundo').textContent = '모두 되돌리기'; render();
   });
   $('gsave').addEventListener('click', async () => {
     if (busy) return;
     const bad = halls.find(h => !h.name.trim());
     if (bad) { $('gmsg').textContent = '이름이 빈 관이 있어요.'; $('gmsg').className = 'bad'; return; }
-    const titles = hallChanges().concat(items.filter(it => { const b = base.find(x => x.i === it.i); return !b || JSON.stringify(b) !== JSON.stringify(it); }).map(it => it.title));
+    const emptyExhibition = exhibitions.find(entry => !entry.name.trim() || !entry.paintings.length);
+    if (emptyExhibition) { $('gmsg').textContent = '각 전시에 이름을 쓰고 그림을 한 점 이상 골라 주세요.'; $('gmsg').className = 'bad'; return; }
+    const titles = hallChanges().concat(exhibitionsChanged() ? ['전시 링크 설정'] : []).concat(items.filter(it => { const b = base.find(x => x.i === it.i); return !b || JSON.stringify(b) !== JSON.stringify(it); }).map(it => it.title));
     if (busyMotion()) { $('gmsg').textContent = '그림을 읽는 중이에요. 끝나면 저장해 주세요.'; $('gmsg').className = 'bad'; return; }
     const used = new Set(items.flatMap(it => [it.image, it.orig, it.wall, it.thumb, it.mask, it.depth]).filter(Boolean));
     const pictures = [...pics.entries()].filter(([p]) => used.has(p)).map(([path, v]) => ({ path, data: v.data }));
     // originals go up as they are, so several big photos at once can be more than one save carries
     if (pictures.reduce((n, p) => n + p.data.length, 0) > 22e6) { $('gmsg').textContent = '새로 올린 사진이 한 번에 저장하기엔 너무 커요. 한두 점씩 나눠서 저장해 주세요.'; $('gmsg').className = 'bad'; return; }
-    busy = true; bar(); $('gmsg').textContent = '저장하는 중…'; $('gmsg').className = '';
+    busy = true; box.inert = true; bar(); $('gmsg').textContent = '저장하는 중…'; $('gmsg').className = '';
     try {
-      const r = await fetch('/admin/api/gallery', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gallery: { halls, items }, pictures, version, summary: titles.join(', ') }) });
+      const r = await fetch('/admin/api/gallery', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gallery: { halls, items, exhibitions }, pictures, version, summary: titles.join(', ') }) });
       const g = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(g.error || '저장하지 못했어요.');
       $('gmsg').innerHTML = '저장했어요. 2~5분 뒤 사이트에 반영돼요. <a href="' + esc(g.url) + '" target="_blank" rel="noopener">GitHub에서 보기</a>';
       $('gmsg').className = 'ok';
-      busy = false; await load();
-    } catch (err) { $('gmsg').textContent = err.message; $('gmsg').className = 'bad'; busy = false; bar(); }
+      await load(); busy = false; box.inert = false; bar();
+    } catch (err) { $('gmsg').textContent = err.message; $('gmsg').className = 'bad'; busy = false; box.inert = false; bar(); }
   });
   window.addEventListener('beforeunload', e => { if (loaded && changed()) { e.preventDefault(); e.returnValue = ''; } });
 

@@ -52,6 +52,18 @@ describe('saving the gallery to GitHub', () => {
     expect(gh.files.has('client/public/gallery/17-new.jpg')).toBe(true);
     expect(gh.calls.filter(c => c === 'POST /git/commits')).toHaveLength(1);
   });
+  it('saves and reloads exhibition links alongside the original catalogue', async () => {
+    const gh = fakeGitHub();
+    const store = createGalleryStore({ token: 'good-token', repo: 'me/party', fetch: gh.fetch });
+    const { gallery, version } = await store.load();
+    const exhibitions = [
+      { id: 'summer', name: '여름 전시', listed: true, paintings: [gallery.items[0].i] },
+      { id: 'preview', name: '미리 보는 전시', listed: false, paintings: [gallery.items[1].i] },
+    ];
+    expect((await store.save({ ...gallery, exhibitions }, [], version)).ok).toBe(true);
+    expect((await store.load()).gallery).toEqual({ ...gallery, exhibitions });
+  });
+
   it('keeps the uploaded photo byte for byte as the original (bigger than the shrunk copies may be, webp too)', async () => {
     const gh = fakeGitHub();
     const store = createGalleryStore({ token: 'good-token', repo: 'me/party', fetch: gh.fetch });

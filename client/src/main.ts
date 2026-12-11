@@ -1,4 +1,5 @@
 import './style.css';
+import { exhibition, exhibitionLayout, exhibitionMissing, listedExhibitions } from './exhibition';
 import * as THREE from 'three';
 import type { Look, Theme } from '@party/shared';
 import { buildWorld, type World } from './world/world';
@@ -89,14 +90,38 @@ async function run() {
   // Without a lobby (the claude.ai page) the invitation card also asks where to party,
   // and the world behind it changes as you pick.
   const startOpts = DEMO_ONLY ? { places: true, onPlace: useWorld } : {};
-  let me = await showStart(startOpts);
   const invited = parseCode(new URLSearchParams(location.search).get('room') ?? '');
+  if (!DEMO_ONLY && !invited) {
+    const links = listedExhibitions.filter(entry => entry.id !== exhibition?.id);
+    $('exhibition-navigation').hidden = !(links.length || exhibition || exhibitionMissing);
+    $('exhibition-picker').hidden = links.length === 0;
+    $('exhibition-home').hidden = !(exhibition || exhibitionMissing);
+    for (const entry of links) {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = `?exhibition=${encodeURIComponent(entry.id)}`;
+      link.textContent = entry.name;
+      item.append(link);
+      $('exhibition-links').append(item);
+    }
+    const line = document.querySelector('.invite-line');
+    if (exhibition && line) {
+      line.textContent = exhibition.name;
+      document.title = `${exhibition.name} · 퇴근 파티`;
+      $('start-form').querySelector('button[type="submit"]')!.textContent = '전시 둘러보기';
+    } else if (exhibitionMissing && line) {
+      line.textContent = '이 전시를 찾을 수 없어요. 기본 전시를 둘러볼 수 있어요.';
+    }
+  }
+  let me = await showStart(startOpts);
   let firstJoin: JoinRequest | null = invited ? { mode: 'join', roomId: invited } : null;
   let lobbyError: string | undefined;
 
   for (;;) {
     let conn: PartyConnection;
-    if (DEMO_ONLY) {
+    if (exhibition && !DEMO_ONLY) {
+      conn = new DemoConnection(me.name, me.look, { theme: 'gallery', hours: me.hours, map: exhibitionLayout.map });
+    } else if (DEMO_ONLY) {
       // Inside a claude.ai artifact, everyone with the page open who picked the
       // same place shares one live party there.
       const theme = me.theme;
@@ -141,7 +166,7 @@ async function run() {
       sound.setMusic(conn.theme);
       step = '입장 완료';
       if (!conn.demo && conn.isPrivate) toast('친구만 들어오는 파티예요. 위의 "초대하기"로 링크를 보내 주세요.', 4000);
-      setUrl(conn.demo ? location.pathname : `?room=${encodeURIComponent(conn.roomId)}`);
+      if (!exhibition) setUrl(conn.demo ? location.pathname : `?room=${encodeURIComponent(conn.roomId)}`);
       how = await hud.closed;
     } catch (err) {
       // Never leave someone stuck behind a half-built party: clean up and go back.
@@ -156,7 +181,7 @@ async function run() {
     party = null;
     try { hud?.dispose(); } catch (err) { console.error(err); }
     $('hud').hidden = true; // even if the HUD broke halfway through being built
-    setUrl(location.pathname);
+    if (!exhibition) setUrl(location.pathname);
     const why: Record<string, string> = {
       lost: '파티 연결이 끊겼어요. 다시 들어가 보세요.',
       idle: '30분 동안 아무 조작이 없어서 파티에서 나왔어요. 다시 들어가도 돼요.',
@@ -164,7 +189,7 @@ async function run() {
       closed: '방장이 파티를 닫았어요.',
     };
     if (why[how]) lobbyError = why[how];
-    if (DEMO_ONLY) { me = await showStart(startOpts); }
+    if (DEMO_ONLY || exhibition) { me = await showStart(startOpts); }
   }
 }
 

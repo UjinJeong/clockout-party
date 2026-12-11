@@ -10,7 +10,7 @@ import './viewer.css';
 import { QUESTIONS, playAnswer } from './docent';
 import { ANSWERS } from './answers';
 import { originalOf } from './original';
-import { GALLERY } from '@party/shared';
+import { exhibitionArt, exhibitionHalls } from '../exhibition';
 import { forTouch, touchFirst } from './touchWords';
 import { artMotion, setArtMotion } from '../ui/artMotion';
 
@@ -25,7 +25,7 @@ const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- catalogue ---------- */
 /* the halls (name and one-line intro) come from the gallery file, like the paintings */
-const ROOMS = GALLERY.halls;
+const ROOMS = exhibitionHalls;
 const D = (o)=>Object.assign({flow:0,flowScale:3,flowSpeed:.6,flowDir:[0,0],sway:0,swaySpeed:1.2,swayFreq:6,swayDir:[1,0],swayTop:1,
   shimmer:0,pulse:0,breath:0,breathC:[.5,.5],para:0,look:null,ripple:0,ripMask:0,glow:0,stream:0,gustK:.0,rain:0},o);
 const HAND = [
@@ -115,12 +115,12 @@ const HAND = [
 const FLAT_MASK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4XmNoaGgAAAMEAYGyFkehAAAAAElFTkSuQmCC';
 const FLAT_DEPTH='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4XmPw9fUFAAHSAOindOlcAAAAAElFTkSuQmCC';
 const pad2=n=>String(n).padStart(2,'0');
-const ART=GALLERY.items.filter(g=>!g.hidden).map(g=>{const hand=HAND.find(h=>h.i===g.i);
+const ART=exhibitionArt.map(g=>{const hand=HAND.find(h=>h.i===g.i);
   if(g.image||!hand)return {i:g.i,room:g.room,title:g.title,w:g.w,h:g.h,desc:g.desc,how:g.how||(g.fx&&!Object.keys(g.fx).length?'그림을 천천히 들여다보세요.':'그림을 천천히 들여다보세요. 빛이 은은하게 스쳐 가요.'),hint:g.hint||'천천히 보기',
     kind:'plain',img:g.image,orig:g.orig,thumb:g.thumb||g.image,mask:g.fx&&g.mask||FLAT_MASK,depth:g.fx&&g.depth||FLAT_DEPTH,doc:g.doc,
     // auto motion from the manager page (fx: {} = keep it still); pictures from before it: a gentle shimmer
     fx:g.fx?D(g.fx):D({shimmer:.12}),drift:g.drift};
-  return {...hand,title:g.title,desc:g.desc,how:g.how||hand.how,hint:g.hint||hand.hint,doc:g.doc};});
+  return {...hand,room:g.room,title:g.title,desc:g.desc,how:g.how||hand.how,hint:g.hint||hand.hint,doc:g.doc};});
 /* on a phone the tips say finger instead of cursor */
 if(touchFirst())for(const a of ART){a.how=forTouch(a.how);a.hint=forTouch(a.hint);}
 ART.forEach((a,k)=>{a.k=k;a.img=a.img||`a/a${pad2(a.i)}.jpg`;a.thumb=a.thumb||`a/t${pad2(a.i)}.jpg`;a.mask=a.mask||`a/m${pad2(a.i)}.png`;a.depth=a.depth||`a/d${pad2(a.i)}.png`;});

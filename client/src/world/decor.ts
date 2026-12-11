@@ -1,7 +1,10 @@
+import { exhibitionLayout as GALLERY_LAYOUT } from '../exhibition';
 import * as THREE from 'three';
-import { DOOR_HALF, GALLERY_LAYOUT, WORLD } from '@party/shared';
+import { DOOR_HALF } from '@party/shared';
 import { canvasTexture } from './textures';
 import type { Painting } from './gallery';
+
+const WORLD = GALLERY_LAYOUT.bounds;
 
 /**
  * Party atmosphere on top of the gallery: string lights along the cornice,

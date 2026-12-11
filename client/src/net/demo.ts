@@ -81,8 +81,8 @@ export class DemoConnection implements PartyConnection {
   private map: WorldMap;
   readonly theme: Theme;
 
-  constructor(name: string, look: Look, opts: { botSuffix?: string; theme?: Theme; hours?: string } = {}) {
-    this.map = mapFor(opts.theme);
+  constructor(name: string, look: Look, opts: { botSuffix?: string; theme?: Theme; hours?: string; map?: WorldMap } = {}) {
+    this.map = opts.map ?? mapFor(opts.theme);
     this.theme = this.map.theme;
     const at = nearestWalkable(this.map.spawn, this.map);
     this.me = {
