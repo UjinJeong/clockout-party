@@ -389,6 +389,86 @@
      }
     ]
    }
+  },
+  {
+   "id": "e-ca087552-86c",
+   "name": "자동 움직임 운영 검증",
+   "listed": false,
+   "catalog": {
+    "halls": [
+     {
+      "id": "hall",
+      "name": "전시관",
+      "color": "moss",
+      "motion": "still",
+      "note": ""
+     }
+    ],
+    "items": [
+     {
+      "i": 100,
+      "room": "hall",
+      "title": "01-blue",
+      "w": 480,
+      "h": 400,
+      "desc": "",
+      "doc": "",
+      "how": "하늘과 물이 천천히 흘러요. 그림 위를 움직이면 앞뒤가 입체로 들썩여요. 그림을 누르면 물결이 퍼져요.",
+      "hint": "누르면 물결이 퍼져요",
+      "answers": [
+       "",
+       "",
+       "",
+       ""
+      ],
+      "image": "gallery/100-1fc0ab34-bdb.jpg",
+      "wall": "gallery/100-1fc0ab34-bdb-wall.jpg",
+      "thumb": "gallery/100-1fc0ab34-bdb-t.jpg",
+      "orig": "gallery/100-1fc0ab34-bdb-orig.png",
+      "mask": "gallery/100-1fc0ab34-bdb-m.png",
+      "depth": "gallery/100-1fc0ab34-bdb-d.png",
+      "fx": {
+       "flow": 0.0045,
+       "flowScale": 3,
+       "flowSpeed": 0.55,
+       "ripple": 0.006,
+       "ripMask": 1,
+       "para": 0.012
+      }
+     },
+     {
+      "i": 101,
+      "room": "hall",
+      "title": "02-gold",
+      "w": 480,
+      "h": 400,
+      "desc": "",
+      "doc": "",
+      "how": "하늘과 물이 천천히 흘러요. 그림 위를 움직이면 앞뒤가 입체로 들썩여요. 그림을 누르면 물결이 퍼져요.",
+      "hint": "누르면 물결이 퍼져요",
+      "answers": [
+       "",
+       "",
+       "",
+       ""
+      ],
+      "image": "gallery/101-2d8ff5e0-ad9.jpg",
+      "wall": "gallery/101-2d8ff5e0-ad9-wall.jpg",
+      "thumb": "gallery/101-2d8ff5e0-ad9-t.jpg",
+      "orig": "gallery/101-2d8ff5e0-ad9-orig.png",
+      "mask": "gallery/101-2d8ff5e0-ad9-m.png",
+      "depth": "gallery/101-2d8ff5e0-ad9-d.png",
+      "fx": {
+       "flow": 0.0045,
+       "flowScale": 3,
+       "flowSpeed": 0.55,
+       "ripple": 0.006,
+       "ripMask": 1,
+       "para": 0.012
+      }
+     }
+    ]
+   }
   }
  ]
 }
